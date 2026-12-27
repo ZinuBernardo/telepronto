@@ -33,6 +33,28 @@ export default defineConfig(({command}) => {
             res.setHeader('Cache-Control', 'no-store');
             res.end(JSON.stringify({version: appBuildId, builtAt}));
           });
+          server.middlewares.use((req, res, next) => {
+            const urlStr = req.url || '';
+            const qIndex = urlStr.indexOf('?');
+            const rawPath = qIndex >= 0 ? urlStr.slice(0, qIndex) : urlStr;
+            const search = qIndex >= 0 ? urlStr.slice(qIndex) : '';
+            if (rawPath === '/download') {
+              res.statusCode = 302;
+              res.setHeader('Location', `/download/${search}`);
+              res.end();
+              return;
+            }
+            if (rawPath === '/download/') {
+              const filePath = path.resolve(ROOT_DIR, 'docs/index.html');
+              if (fs.existsSync(filePath)) {
+                res.setHeader('Content-Type', 'text/html; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-store');
+                res.end(fs.readFileSync(filePath));
+                return;
+              }
+            }
+            next();
+          });
         },
         closeBundle(error?: Error): void {
           if (error) return;
@@ -70,7 +92,7 @@ export default defineConfig(({command}) => {
           display: 'standalone',
           display_override: ['standalone', 'fullscreen'],
           orientation: 'portrait',
-          start_url: '/',
+          start_url: '/app',
           scope: '/',
           categories: ['photo', 'video', 'productivity'],
           icons: [

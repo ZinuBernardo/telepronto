@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --color-canvas: #F6F5F2;
   --color-surface: #FFFFFF;
@@ -103,9 +103,56 @@ input[type="range"].tp-slider::-moz-range-thumb {
   }
 }
 
+/* Landing page hero preview animations */
+@keyframes tp-landing-roll {
+  0%, 10% { transform: translateY(0); opacity: 1; }
+  92% { transform: translateY(calc(-100% + 2.9em)); opacity: 1; }
+  96% { opacity: 0; }
+  97% { transform: translateY(0); opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tp-landing-pulse {
+  50% { opacity: 0.25; }
+}
+
+@keyframes tp-landing-up {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+.tp-landing-phone {
+  container-type: inline-size;
+}
+
+.tp-landing-prompt {
+  font-size: 21px;
+  font-size: 7.7cqw;
+  line-height: 1.45;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 10px rgba(0, 0, 0, 0.45);
+  -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+
+.tp-landing-roll {
+  animation: tp-landing-roll 14s linear infinite;
+}
+
+.tp-landing-dot {
+  animation: tp-landing-pulse 1.6s ease-in-out infinite;
+}
+
+.tp-landing-up {
+  animation: tp-landing-up 0.7s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .tp-landing-roll,
+  .tp-landing-dot,
+  .tp-landing-up {
+    animation: none !important;
   }
 }

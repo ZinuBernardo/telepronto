@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import type { Script, Settings } from '../types/telepronto';
 import { deriveTitleFromFilename } from '../utils/colorFilters';
-import { PT_COPY } from '../utils/copy';
+import { PT_COPY, SCRIPT_TEMPLATES, type ScriptTemplate } from '../utils/copy';
 import {
   countWords,
   estimateDurationSeconds,
@@ -126,6 +126,19 @@ export function EditorScreen({
     }
   };
 
+  const handleApplyTemplate = (template: ScriptTemplate) => {
+    const nextTitle = title.trim() ? title : template.title;
+    setTitle(nextTitle);
+    setBody(template.body);
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    onUpdate({ title: nextTitle, body: template.body });
+    setSaveStatus('saved');
+    showFeedback(`Modelo «${template.label}» aplicado.`);
+  };
+
   const words = countWords(body);
   const estSeconds = estimateDurationSeconds(words, settings.speed);
 
@@ -165,6 +178,24 @@ export function EditorScreen({
             placeholder={PT_COPY.editor.titlePlaceholder}
             className="w-full border-b border-[#E3E1DB] bg-transparent pb-3 text-[24px] font-semibold leading-snug tracking-[-0.02em] text-[#151716] placeholder:text-[#8E928F] focus:border-[#151716] focus:outline-none sm:text-[26px]"
           />
+
+          {!body.trim() && (
+            <div className="mt-3.5" data-testid="script-templates-bar">
+              <p className="text-[12.5px] font-medium text-[#5F6360]">Modelos prontos:</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {SCRIPT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleApplyTemplate(tpl)}
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[#E3E1DB] bg-[#F6F5F2] px-3 text-[13px] font-medium text-[#151716] transition-colors hover:bg-[#ECEAE4] cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <label htmlFor="script-body-input" className="sr-only">
             {PT_COPY.editor.bodyLabel}

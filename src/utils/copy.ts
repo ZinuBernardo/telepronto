@@ -32,6 +32,64 @@ export function createSeedScripts(now = Date.now()): Script[] {
   ];
 }
 
+export const WHATSAPP_FEEDBACK_URL =
+  'https://wa.me/244951683487?text=' +
+  encodeURIComponent('Olá! Testei o TelePronto e quero dar a minha opinião:');
+
+export interface ScriptTemplate {
+  id: string;
+  label: string;
+  title: string;
+  body: string;
+}
+
+export const SCRIPT_TEMPLATES: ScriptTemplate[] = [
+  {
+    id: 'promocao',
+    label: 'Promoção',
+    title: 'Promoção especial',
+    body: [
+      'Olá, pessoal! Só até [dia], temos uma promoção especial em [produto ou serviço].',
+      'Antes custava [preço antigo] e agora está por apenas [preço novo]. [pausa]',
+      'Atenção que o stock é limitado e estamos a atender por ordem de mensagem.',
+      'Envie já mensagem no WhatsApp ou passe na nossa loja em [local] para garantir o seu!',
+    ].join('\n\n'),
+  },
+  {
+    id: 'produto_novo',
+    label: 'Produto novo',
+    title: 'Novidade na loja',
+    body: [
+      'Acabou de chegar novidade aqui na [nome da loja]!',
+      'Apresento o [nome do produto] — pensado para [principal benefício no dia a dia]. [pausa]',
+      'Já está disponível em [cores/tamanhos] e fazemos entrega em [zonas de entrega].',
+      'Comente «eu quero» ou mande mensagem privada para reservar o seu hoje mesmo.',
+    ].join('\n\n'),
+  },
+  {
+    id: 'preco',
+    label: 'Preço',
+    title: 'Quanto custa',
+    body: [
+      'Muita gente pergunta quanto custa o [produto ou serviço]. Vou responder direto!',
+      'O valor é [preço], e já inclui [o que está incluído: garantia, entrega, montagem…]. [pausa]',
+      'Aceitamos Multicaixa, transferência e pagamento na entrega.',
+      'Quer fechar o seu? Toque no botão de mensagem que a nossa equipa responde agora.',
+    ].join('\n\n'),
+  },
+  {
+    id: 'apresentacao',
+    label: 'Apresentação',
+    title: 'Quem somos',
+    body: [
+      'Olá! Eu sou [o seu nome] e trabalho com [nome do negócio ou área].',
+      'Ajudamos [quem são os clientes] a [resultado que entregam], de forma simples e rápida. [pausa]',
+      'Estamos localizados em [cidade/bairro] e também atendemos online pelo WhatsApp.',
+      'Se precisar de ajuda com [problema do cliente], fale connosco sem compromisso!',
+    ].join('\n\n'),
+  },
+];
+
 export const PT_COPY = {
   appName: 'TelePronto',
   home: {

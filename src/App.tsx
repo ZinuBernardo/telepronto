@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorScreen } from './components/EditorScreen';
 import { GalleryScreen } from './components/GalleryScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { LandingPage } from './components/LandingPage';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecorderScreen } from './components/RecorderScreen';
 import { ReviewScreen } from './components/ReviewScreen';
@@ -9,7 +10,7 @@ import { SettingsScreen } from './components/SettingsScreen';
 import { UpdatePromptModal } from './components/UpdatePromptModal';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import type { Recording, ScreenRoute, Script, Settings } from './types/telepronto';
-import { PT_COPY } from './utils/copy';
+import { PT_COPY, type ScriptTemplate } from './utils/copy';
 import {
   deleteVideoBlob,
   loadRecordingMeta,
@@ -23,7 +24,20 @@ import {
 } from './utils/storage';
 import { DEFAULT_SETTINGS, generateId, sanitizeSettings } from './utils/teleprompter';
 
+function shouldSkipLanding(): boolean {
+  if (typeof window === 'undefined') return false;
+  const { pathname, search, protocol } = window.location;
+  if (pathname === '/app' || pathname.startsWith('/app/')) return true;
+  if (search.includes('app=1') || search.includes('empty=1')) return true;
+  if (protocol === 'capacitor:' || 'Capacitor' in window) return true;
+  const nav = navigator as Navigator & { standalone?: boolean };
+  if (nav.standalone === true) return true;
+  if (window.matchMedia?.('(display-mode: standalone)').matches) return true;
+  return false;
+}
+
 export default function App() {
+  const [showLanding, setShowLanding] = useState<boolean>(() => !shouldSkipLanding());
   const [route, setRoute] = useState<ScreenRoute>('home');
   const [scripts, setScripts] = useState<Script[]>(() => {
     if (typeof window !== 'undefined' && window.location.search.includes('empty=1')) {
@@ -55,6 +69,22 @@ export default function App() {
   useEffect(() => {
     saveRecordingMeta(recordings);
   }, [recordings]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowLanding(!shouldSkipLanding());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleOpenApp = useCallback(() => {
+    setShowLanding(false);
+    setRoute('home');
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/app')) {
+      window.history.pushState(null, '', '/app');
+    }
+  }, []);
 
   // Cleanup allocated ObjectURLs on unmount
   useEffect(() => {
@@ -88,6 +118,21 @@ export default function App() {
       id: generateId('script'),
       title: '',
       body: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setScripts((prev) => [fresh, ...prev]);
+    setActiveScriptId(fresh.id);
+    setIsNewScript(true);
+    setRoute('editor');
+  }, []);
+
+  const handleCreateFromTemplate = useCallback((template: ScriptTemplate) => {
+    const now = Date.now();
+    const fresh: Script = {
+      id: generateId('script'),
+      title: template.title,
+      body: template.body,
       createdAt: now,
       updatedAt: now,
     };
@@ -323,6 +368,7 @@ export default function App() {
       recordings={recordings}
       settings={settings}
       onCreateScript={handleCreateScript}
+      onCreateFromTemplate={handleCreateFromTemplate}
       onEditScript={handleEditScript}
       onRecordScript={handleRecordScript}
       onDuplicateScript={handleDuplicateScript}
@@ -395,6 +441,15 @@ export default function App() {
         updateCheckStatus={appUpdate.checkStatus}
         onCheckForUpdates={() => appUpdate.checkForUpdates(true)}
       />
+    );
+  }
+
+  if (showLanding) {
+    return (
+      <>
+        <LandingPage onOpenApp={handleOpenApp} />
+        <OfflineIndicator />
+      </>
     );
   }
 

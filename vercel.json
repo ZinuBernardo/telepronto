@@ -22,11 +22,14 @@
       ]
     }
   ],
-  "rewrites": [
+  "redirects": [
     {
       "source": "/download",
-      "destination": "/download/index.html"
-    },
+      "destination": "/download/",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
     {
       "source": "/download/",
       "destination": "/download/index.html"

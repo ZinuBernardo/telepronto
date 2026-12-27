@@ -4,6 +4,7 @@ import {
   Camera,
   Check,
   Download,
+  MessageCircle,
   Mic,
   RefreshCw,
   RotateCcw,
@@ -20,7 +21,7 @@ import type {
 } from '../types/telepronto';
 import { formatBuildLabel } from '../utils/appVersion';
 import { COLOR_FILTER_PRESETS, getColorFilterPreset } from '../utils/colorFilters';
-import { PT_COPY } from '../utils/copy';
+import { PT_COPY, WHATSAPP_FEEDBACK_URL } from '../utils/copy';
 import { exportScriptsBackupJson, parseImportedScriptsBackup } from '../utils/storage';
 import {
   DEFAULT_SETTINGS,
@@ -802,6 +803,24 @@ export function SettingsScreen({
               </div>
             )}
           </div>
+        </section>
+
+        {/* Feedback via WhatsApp */}
+        <section className="rounded-[14px] border border-[#E3E1DB] bg-white p-5">
+          <h2 className="text-[18px] font-semibold text-[#151716]">Enviar opinião</h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#5F6360]">
+            Encontrou algum erro ou tem uma ideia para melhorar a app? Fale diretamente connosco pelo WhatsApp.
+          </p>
+          <a
+            href={WHATSAPP_FEEDBACK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="whatsapp-feedback-settings"
+            className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-[#1E8E4E] bg-[#1E8E4E] px-4 text-[14.5px] font-semibold text-white transition-colors hover:bg-[#177740] sm:w-auto sm:px-6"
+          >
+            <MessageCircle className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+            <span>Enviar opinião</span>
+          </a>
         </section>
 
         <p className="text-center text-[12px] text-[#5F6360]">

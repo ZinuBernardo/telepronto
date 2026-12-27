@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Copy,
   Film,
+  MessageCircle,
   MoreVertical,
   Pencil,
   Play,
   Trash2,
 } from 'lucide-react';
 import type { Recording, Script, Settings } from '../types/telepronto';
-import { PT_COPY } from '../utils/copy';
+import {
+  PT_COPY,
+  SCRIPT_TEMPLATES,
+  WHATSAPP_FEEDBACK_URL,
+  type ScriptTemplate,
+} from '../utils/copy';
 import {
   countWords,
   estimateDurationSeconds,
@@ -24,6 +30,7 @@ interface HomeScreenProps {
   recordings: Recording[];
   settings: Settings;
   onCreateScript: () => void;
+  onCreateFromTemplate: (template: ScriptTemplate) => void;
   onEditScript: (scriptId: string) => void;
   onRecordScript: (scriptId: string) => void;
   onDuplicateScript: (scriptId: string) => void;
@@ -38,6 +45,7 @@ export function HomeScreen({
   recordings,
   settings,
   onCreateScript,
+  onCreateFromTemplate,
   onEditScript,
   onRecordScript,
   onDuplicateScript,
@@ -119,6 +127,24 @@ export function HomeScreen({
             >
               {PT_COPY.home.newScript}
             </button>
+
+            <div className="mx-auto mt-6 max-w-sm border-t border-[#E3E1DB] pt-5">
+              <p className="text-[12.5px] font-medium text-[#5F6360]">
+                Ou comece com um modelo pronto:
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {SCRIPT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => onCreateFromTemplate(tpl)}
+                    className="inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E3E1DB] bg-[#F6F5F2] px-3.5 text-[13.5px] font-medium text-[#151716] transition-colors hover:bg-[#ECEAE4] cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
           <ul
@@ -283,6 +309,19 @@ export function HomeScreen({
             </ul>
           </section>
         )}
+
+        <div className="mx-4 mt-6 flex justify-center sm:mx-6">
+          <a
+            href={WHATSAPP_FEEDBACK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="whatsapp-feedback-home"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-4 text-[13.5px] font-medium text-[#5F6360] transition-colors hover:bg-[#ECEAE4] hover:text-[#151716]"
+          >
+            <MessageCircle className="h-4 w-4 text-[#1E8E4E]" strokeWidth={1.75} aria-hidden="true" />
+            <span>Enviar opinião pelo WhatsApp</span>
+          </a>
+        </div>
       </main>
 
       {/* Mobile Docked Primary CTA matching mockup: solid #151716, 56px tall, 14px radius */}
