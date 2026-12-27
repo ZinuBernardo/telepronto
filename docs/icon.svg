@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#111312"/>
+  <!-- Centered teleprompter script lines (top line muted, active middle line bright, bottom muted) -->
+  <rect x="136" y="116" width="240" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.45"/>
+  <rect x="108" y="176" width="296" height="36" rx="18" fill="#FFFFFF"/>
+  <rect x="156" y="242" width="200" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.55"/>
+  <!-- Record shutter ring + unified #C4271B dot -->
+  <circle cx="256" cy="364" r="68" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <circle cx="256" cy="364" r="46" fill="#C4271B"/>
+</svg>

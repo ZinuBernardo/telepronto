@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Full-bleed dark #111312 background for Android adaptive maskable safe zone & iOS home screen -->
+  <rect width="512" height="512" fill="#111312"/>
+  <rect x="160" y="138" width="192" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.45"/>
+  <rect x="136" y="190" width="240" height="30" rx="15" fill="#FFFFFF"/>
+  <rect x="176" y="246" width="160" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="256" cy="348" r="56" fill="none" stroke="#FFFFFF" stroke-width="12"/>
+  <circle cx="256" cy="348" r="37" fill="#C4271B"/>
+</svg>

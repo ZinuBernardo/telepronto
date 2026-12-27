@@ -1,0 +1,6 @@
+{
+  "name": "TelePronto",
+  "description": "Grave vídeos verticais com câmara frontal enquanto lê o seu roteiro num teleprompter sobreposto que nunca aparece no vídeo gravado. Funciona offline e em português (pt-AO).",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

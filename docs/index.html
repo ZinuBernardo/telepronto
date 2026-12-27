@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="pt-AO">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TelePronto — Descarregar para Android</title>
+    <meta
+      name="description"
+      content="Descarregue o APK do TelePronto para Android e grave vídeos verticais com teleprompter junto à lente. Offline, sem login e sem anúncios."
+    />
+    <meta name="theme-color" content="#F6F5F2" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f6f5f2;
+        --surface: #ffffff;
+        --border: #e3e1db;
+        --ink: #151716;
+        --muted: #5f6360;
+        --record: #c4271b;
+        --record-hover: #a62016;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background-color: var(--bg);
+        color: var(--ink);
+        font-family: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 440px;
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 28px 24px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        background-color: var(--record);
+        flex-shrink: 0;
+      }
+
+      h1 {
+        margin: 20px 0 8px;
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      .meta {
+        margin: 20px 0 0;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background-color: var(--bg);
+        border: 1px solid var(--border);
+        font-size: 13.5px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .meta strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .actions {
+        margin-top: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        text-decoration: none;
+        font-weight: 600;
+        border-radius: 14px;
+        transition: background-color 140ms ease, border-color 140ms ease;
+        cursor: pointer;
+      }
+
+      .btn-primary {
+        height: 56px;
+        background-color: var(--record);
+        color: #ffffff;
+        font-size: 16px;
+      }
+
+      .btn-primary:hover {
+        background-color: var(--record-hover);
+      }
+
+      .btn-secondary {
+        height: 48px;
+        background-color: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--border);
+        font-size: 15px;
+      }
+
+      .btn-secondary:hover {
+        background-color: var(--bg);
+      }
+
+      .divider {
+        height: 1px;
+        background-color: var(--border);
+        margin: 22px 0 18px;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      ol {
+        margin: 0;
+        padding-left: 20px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      ol li + li {
+        margin-top: 4px;
+      }
+
+      .note {
+        margin: 16px 0 0;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+
+      footer {
+        margin-top: 16px;
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="./icon.svg" alt="TelePronto" width="40" height="40" style="border-radius:10px;display:block" />
+        <span>TelePronto</span>
+      </div>
+
+      <h1>Grava vídeos lendo o teu roteiro</h1>
+      <p class="subtitle">
+        Teleprompter vertical junto à lente, offline, sem login e sem anúncios. O texto nunca sai no vídeo gravado.
+      </p>
+
+      <div class="meta" id="release-meta">
+        <span>Versão: <strong id="version-label">A carregar…</strong></span>
+        <span id="size-label">Android (.apk)</span>
+      </div>
+
+      <div class="actions">
+        <a
+          id="download-btn"
+          class="btn btn-primary"
+          href="#"
+          rel="noopener"
+        >
+          Descarregar APK
+        </a>
+        <a
+          id="github-btn"
+          class="btn btn-secondary"
+          href="#"
+          target="_blank"
+          rel="noopener"
+        >
+          Ver no GitHub
+        </a>
+      </div>
+
+      <div class="divider"></div>
+
+      <h2>Como instalar no Android</h2>
+      <ol>
+        <li>Toque em <strong>Descarregar APK</strong> e aguarde concluir.</li>
+        <li>Abra o ficheiro <strong>telepronto.apk</strong> transferido.</li>
+        <li>Se pedir, ative <strong>Permitir instalar desta fonte</strong> e conclua.</li>
+      </ol>
+
+      <p class="note" id="update-note">
+        Sempre que for publicada uma nova versão no repositório, o GitHub gera automaticamente um novo APK instalável.
+      </p>
+    </main>
+
+    <footer>TelePronto · Offline no seu telemóvel</footer>
+
+    <script>
+      (function () {
+        // Se publicar na Vercel, preencha aqui no formato "utilizador/repositorio"
+        // ou abra a página com ?repo=utilizador/repositorio
+        var DEFAULT_GITHUB_REPO = '';
+        var host = window.location.hostname || '';
+        var pathParts = (window.location.pathname || '/').split('/').filter(Boolean);
+        var params = new URLSearchParams(window.location.search || '');
+        var owner = '';
+        var repo = '';
+
+        var paramRepo = (params.get('repo') || DEFAULT_GITHUB_REPO).trim();
+        if (paramRepo.indexOf('/') > 0) {
+          var pair = paramRepo.split('/');
+          owner = pair[0].trim();
+          repo = pair[1].trim();
+        } else if (host.endsWith('.github.io')) {
+          // Auto-detect owner/repo on GitHub Pages (<owner>.github.io/<repo>/)
+          owner = host.replace('.github.io', '');
+          repo = pathParts[0] || '';
+        }
+
+        var repoUrl = owner && repo ? 'https://github.com/' + owner + '/' + repo : 'https://github.com';
+        var fallbackApkUrl =
+          owner && repo
+            ? repoUrl + '/releases/latest/download/telepronto.apk'
+            : '#';
+
+        var downloadBtn = document.getElementById('download-btn');
+        var githubBtn = document.getElementById('github-btn');
+        var versionLabel = document.getElementById('version-label');
+        var sizeLabel = document.getElementById('size-label');
+
+        githubBtn.href = repoUrl;
+        downloadBtn.href = fallbackApkUrl;
+
+        if (!owner || !repo) {
+          versionLabel.textContent = 'Configurar repo';
+          sizeLabel.textContent = 'Adicione ?repo=dono/repo';
+          return;
+        }
+
+        fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest', {
+          cache: 'no-store',
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('no release');
+            return res.json();
+          })
+          .then(function (data) {
+            if (data && data.tag_name) {
+              versionLabel.textContent = data.tag_name;
+            } else {
+              versionLabel.textContent = 'Mais recente';
+            }
+            var assets = Array.isArray(data && data.assets) ? data.assets : [];
+            var apk = assets.find(function (a) {
+              return typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk');
+            });
+            if (apk && apk.browser_download_url) {
+              downloadBtn.href = apk.browser_download_url;
+              if (typeof apk.size === 'number' && apk.size > 0) {
+                var mb = (apk.size / (1024 * 1024)).toFixed(1).replace('.', ',');
+                sizeLabel.textContent = mb + ' MB · APK';
+              }
+            }
+          })
+          .catch(function () {
+            versionLabel.textContent = 'Em preparação';
+            sizeLabel.textContent = 'A aguardar 1.ª release';
+            downloadBtn.href = repoUrl + '/releases';
+          });
+      })();
+    </script>
+  </body>
+</html>
