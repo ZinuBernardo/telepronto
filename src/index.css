@@ -129,12 +129,119 @@ input[type="range"].tp-slider::-moz-range-thumb {
   animation: tp-landing-roll 14s linear infinite;
 }
 
+/* Landing: Notion-style scroll reveal for feature/step cards */
+@media (prefers-reduced-motion: no-preference) {
+  .tp-reveal {
+    opacity: 0;
+    transform: translateY(20px);
+    transition:
+      opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .tp-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Landing: animated card icons and mini illustrations */
+@keyframes tp-kf-ring-out {
+  0% { transform: scale(0.55); opacity: 0.85; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+.tp-ping-ring {
+  animation: tp-kf-ring-out 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+@keyframes tp-kf-line-glow {
+  0%, 100% { opacity: 0.35; transform: translateX(0); }
+  50% { opacity: 0.95; transform: translateX(3px); }
+}
+.tp-text-line {
+  animation: tp-kf-line-glow 2.6s ease-in-out infinite;
+}
+
+@keyframes tp-kf-eq {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+.tp-eq-bar {
+  animation: tp-kf-eq 0.9s ease-in-out infinite alternate;
+  transform-origin: bottom;
+}
+
+@keyframes tp-kf-zoom-ring {
+  0% { transform: scale(0.5); opacity: 0.85; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.tp-zoom-ring {
+  animation: tp-kf-zoom-ring 2.6s ease-out infinite;
+}
+
+@keyframes tp-kf-type {
+  0% { transform: scaleX(0); }
+  45%, 82% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+.tp-type-line {
+  animation: tp-kf-type 3.4s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+@keyframes tp-kf-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.tp-blink {
+  animation: tp-kf-blink 1s steps(1) infinite;
+}
+
+@keyframes tp-kf-spin {
+  to { transform: rotate(360deg); }
+}
+.tp-spin-slow {
+  animation: tp-kf-spin 12s linear infinite;
+}
+
+@keyframes tp-kf-float {
+  0%, 100% { transform: translateY(-3px); }
+  50% { transform: translateY(3px); }
+}
+.tp-float {
+  animation: tp-kf-float 3.2s ease-in-out infinite;
+}
+
+@keyframes tp-kf-icon-wobble {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(-12deg) scale(1.16); }
+  70% { transform: rotate(8deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+.group:hover .tp-card-icon,
+.group:focus-within .tp-card-icon {
+  animation: tp-kf-icon-wobble 0.55s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-  .tp-landing-roll {
+  .tp-landing-roll,
+  .tp-reveal,
+  .tp-ping-ring,
+  .tp-text-line,
+  .tp-eq-bar,
+  .tp-zoom-ring,
+  .tp-type-line,
+  .tp-blink,
+  .tp-spin-slow,
+  .tp-float,
+  .tp-card-icon {
     animation: none !important;
+  }
+  .tp-reveal {
+    opacity: 1;
+    transform: none;
   }
 }
