@@ -53,6 +53,7 @@ export function TeleprompterOverlay({
   const contentHeightRef = useRef(0);
   const viewportHeightRef = useRef(260);
   const prevMaxScrollRef = useRef(0);
+  const activePointersRef = useRef<Set<number>>(new Set());
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -81,8 +82,8 @@ export function TeleprompterOverlay({
     const endNow = maxScroll > 0 && clamped >= maxScroll - 2;
     setReachedEnd(endNow);
 
-    // Highlight paragraph closest to the upper reading zone (near lens)
-    const focalInContent = clamped - vpH * 0.24;
+    // Highlight paragraph closest to the very top edge (right beside the camera lens)
+    const focalInContent = clamped + 16;
     let closestIdx = 0;
     let bestDist = Number.POSITIVE_INFINITY;
     const nodes = paragraphRefs.current;
@@ -164,16 +165,25 @@ export function TeleprompterOverlay({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button')) return;
+    activePointersRef.current.add(event.pointerId);
+    if (activePointersRef.current.size >= 2) {
+      // Yield immediately to two-finger pinch-to-zoom on parent camera container
+      dragRef.current = null;
+      return;
+    }
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
       startOffset: offsetRef.current,
       moved: false,
     };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.size >= 2) {
+      dragRef.current = null;
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const deltaY = event.clientY - drag.startY;
@@ -186,9 +196,10 @@ export function TeleprompterOverlay({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(event.pointerId);
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const wasTap = !drag.moved;
+    const wasTap = !drag.moved && activePointersRef.current.size === 0;
     dragRef.current = null;
     if (wasTap) {
       onToggleScroll();
@@ -228,10 +239,10 @@ export function TeleprompterOverlay({
           backgroundColor: `rgba(17, 19, 18, ${Math.min(0.86, Math.max(0.2, settings.overlayOpacity * 0.75)).toFixed(2)})`,
         };
 
-  const focalPaddingTop = Math.round((viewportHeightRef.current || 260) * (isLandscape ? 0.12 : 0.18));
+  const focalPaddingTop = isLandscape ? 12 : 4;
 
   const portraitFadeMask =
-    'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.95) 12%, rgba(0,0,0,1) 70%, transparent 92%)';
+    'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 74%, transparent 98%)';
 
   return (
     <div
@@ -243,7 +254,8 @@ export function TeleprompterOverlay({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={() => {
+      onPointerCancel={(event) => {
+        activePointersRef.current.delete(event.pointerId);
         dragRef.current = null;
       }}
       onWheel={handleWheel}
@@ -256,15 +268,15 @@ export function TeleprompterOverlay({
             : 'h-full'
       }`}
     >
-      {/* Subtle reading-zone glass band aligned precisely with active focal line */}
+      {/* Soft gradient behind top reading area beside the camera lens (no harsh box seam) */}
       {!isLandscape && (
         <div
           aria-hidden="true"
           style={{
-            top: `${Math.max(8, focalPaddingTop - 8)}px`,
-            height: `${lineHeightPx + 14}px`,
+            top: '0px',
+            height: `${Math.max(110, lineHeightPx * 3.2)}px`,
           }}
-          className="pointer-events-none absolute inset-x-3 rounded-[14px] bg-white/10 backdrop-blur-[2px]"
+          className="pointer-events-none absolute inset-x-0 bg-gradient-to-b from-[#111312]/65 via-[#111312]/35 to-transparent"
         />
       )}
 

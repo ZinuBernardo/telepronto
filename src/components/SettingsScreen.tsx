@@ -778,7 +778,7 @@ export function SettingsScreen({
                   className="inline-flex h-12 items-center gap-2 rounded-[14px] border border-[#E3E1DB] bg-[#F6F5F2] px-4 text-[14px] font-semibold text-[#151716] hover:bg-[#ECEAE4] cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`h-4 w-4 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
+                    className="h-4 w-4"
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />

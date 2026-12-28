@@ -29,7 +29,7 @@ export function UpdatePromptModal({
             aria-hidden="true"
             className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FBF0EF] text-[#C4271B]"
           >
-            <RefreshCw className={`h-4 w-4 ${isUpdating ? 'animate-spin' : ''}`} strokeWidth={2} />
+            <RefreshCw className="h-4 w-4" strokeWidth={2} />
           </span>
           <div>
             <h2 id="update-prompt-title" className="text-[16px] font-semibold text-[#151716]">
@@ -60,7 +60,7 @@ export function UpdatePromptModal({
           data-testid="update-now-button"
           className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#151716] px-4 text-[14.5px] font-semibold text-white hover:bg-[#2A2D2B] cursor-pointer disabled:opacity-60"
         >
-          <RefreshCw className={`h-4 w-4 ${isUpdating ? 'animate-spin' : ''}`} strokeWidth={1.75} aria-hidden="true" />
+          <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           {isUpdating ? 'A atualizar…' : 'Atualizar agora'}
         </button>
         <button

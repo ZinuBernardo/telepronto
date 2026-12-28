@@ -119,6 +119,7 @@ export default defineConfig(({command}) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           globIgnores: ['download/**'],
+          navigateFallbackDenylist: [/^\/download/, /^\/version\.json/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

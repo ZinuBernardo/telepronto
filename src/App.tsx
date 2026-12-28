@@ -56,7 +56,7 @@ export default function App() {
 
   const blobUrlsRef = useRef<Map<string, string>>(new Map());
   const blobCacheRef = useRef<Map<string, Blob>>(new Map());
-  const appUpdate = useAppUpdate();
+  const appUpdate = useAppUpdate(showLanding);
 
   useEffect(() => {
     saveScripts(scripts);
@@ -76,14 +76,6 @@ export default function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  const handleOpenApp = useCallback(() => {
-    setShowLanding(false);
-    setRoute('home');
-    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/app')) {
-      window.history.pushState(null, '', '/app');
-    }
   }, []);
 
   // Cleanup allocated ObjectURLs on unmount
@@ -447,7 +439,7 @@ export default function App() {
   if (showLanding) {
     return (
       <>
-        <LandingPage onOpenApp={handleOpenApp} />
+        <LandingPage />
         <OfflineIndicator />
       </>
     );

@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Settings as SettingsIcon,
   SlidersHorizontal,
+  Sun,
   X,
 } from 'lucide-react';
 import type { CameraFacing, Script, Settings } from '../types/telepronto';
@@ -52,6 +53,12 @@ interface ZoomRange {
   step: number;
 }
 
+interface ExposureRange {
+  min: number;
+  max: number;
+  step: number;
+}
+
 export function RecorderScreen({
   script,
   settings,
@@ -81,8 +88,11 @@ export function RecorderScreen({
   const pinchPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const currentZoomRef = useRef(1);
+  const digitalZoomRef = useRef(1);
   const zoomApplyingRef = useRef(false);
   const zoomRangeRef = useRef<ZoomRange | null>(null);
+  const exposureApplyingRef = useRef(false);
+  const exposureRangeRef = useRef<ExposureRange | null>(null);
 
   const recordingStartedAtRef = useRef<number | null>(null);
   const backgroundExitRef = useRef(false);
@@ -94,9 +104,13 @@ export function RecorderScreen({
 
   const [facing, setFacing] = useState<CameraFacing>('user');
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('loading');
-  const [activeQualityLabel, setActiveQualityLabel] = useState<string>(settings.quality);
+  const [activeQualityLabel, setActiveQualityLabel] = useState<string>('1080p');
   const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
   const [currentZoom, setCurrentZoom] = useState(1);
+  const [digitalZoom, setDigitalZoom] = useState(1);
+  const [exposureRange, setExposureRange] = useState<ExposureRange | null>(null);
+  const [exposureValue, setExposureValue] = useState(0);
+  const [showExposurePanel, setShowExposurePanel] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [hasAudioTrack, setHasAudioTrack] = useState(false);
   const [isCompactLandscape, setIsCompactLandscape] = useState(false);
@@ -203,6 +217,10 @@ export function RecorderScreen({
   }, [zoomRange]);
 
   useEffect(() => {
+    exposureRangeRef.current = exposureRange;
+  }, [exposureRange]);
+
+  useEffect(() => {
     colorSettingsRef.current = {
       colorFilter: settings.colorFilter,
       colorFilterIntensity: settings.colorFilterIntensity,
@@ -262,7 +280,16 @@ export function RecorderScreen({
   const applyHardwareZoom = useCallback(async (requestedZoom: number) => {
     const range = zoomRangeRef.current;
     const videoTrack = streamRef.current?.getVideoTracks()[0];
-    if (!range || !videoTrack || typeof videoTrack.applyConstraints !== 'function') return;
+
+    // If hardware zoom is unavailable, smoothly fall back to manual digital zoom (1x–4x)
+    if (!range || !videoTrack || typeof videoTrack.applyConstraints !== 'function') {
+      const clampedDigital = Math.min(4, Math.max(1, Number(requestedZoom.toFixed(2))));
+      digitalZoomRef.current = clampedDigital;
+      setDigitalZoom(clampedDigital);
+      currentZoomRef.current = clampedDigital;
+      setCurrentZoom(clampedDigital);
+      return;
+    }
 
     const clamped = Math.min(range.max, Math.max(range.min, requestedZoom));
     const step = range.step > 0 ? range.step : 0.1;
@@ -285,12 +312,37 @@ export function RecorderScreen({
     }
   }, []);
 
+  const applyHardwareExposure = useCallback(async (requested: number) => {
+    const range = exposureRangeRef.current;
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    if (!range || !videoTrack || typeof videoTrack.applyConstraints !== 'function') return;
+
+    const clamped = Math.min(range.max, Math.max(range.min, requested));
+    const step = range.step > 0 ? range.step : 0.1;
+    const stepped = Math.round(clamped / step) * step;
+    const finalVal = Math.min(range.max, Math.max(range.min, Number(stepped.toFixed(2))));
+
+    setExposureValue(finalVal);
+
+    if (exposureApplyingRef.current) return;
+    exposureApplyingRef.current = true;
+    try {
+      await videoTrack.applyConstraints({
+        advanced: [{ exposureCompensation: finalVal } as MediaTrackConstraintSet],
+      });
+    } catch {
+      // Ignore transient exposure constraint rejections on mobile sensors
+    } finally {
+      exposureApplyingRef.current = false;
+    }
+  }, []);
+
   const startDemoCanvasLoop = useCallback(() => {
     stopDemoCanvasLoop();
     const canvas = demoCanvasRef.current;
     if (!canvas) return;
-    canvas.width = 720;
-    canvas.height = 1280;
+    canvas.width = 1080;
+    canvas.height = 1920;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -341,10 +393,10 @@ export function RecorderScreen({
       return null;
     }
 
-    const rawW = video.videoWidth || 720;
-    const rawH = video.videoHeight || 1280;
+    const rawW = video.videoWidth || 1080;
+    const rawH = video.videoHeight || 1920;
     const maxEdge = Math.max(rawW, rawH);
-    const scale = maxEdge > 1280 ? 1280 / maxEdge : 1;
+    const scale = maxEdge > 1920 ? 1920 / maxEdge : 1;
     canvas.width = Math.max(2, Math.round(rawW * scale));
     canvas.height = Math.max(2, Math.round(rawH * scale));
 
@@ -353,17 +405,28 @@ export function RecorderScreen({
 
     const drawLiveFrame = () => {
       if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-        const curMax = Math.max(video.videoWidth, video.videoHeight);
-        const curScale = curMax > 1280 ? 1280 / curMax : 1;
-        const curW = Math.max(2, Math.round(video.videoWidth * curScale));
-        const curH = Math.max(2, Math.round(video.videoHeight * curScale));
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const curMax = Math.max(vw, vh);
+        const curScale = curMax > 1920 ? 1920 / curMax : 1;
+        const curW = Math.max(2, Math.round(vw * curScale));
+        const curH = Math.max(2, Math.round(vh * curScale));
         if (canvas.width !== curW || canvas.height !== curH) {
           canvas.width = curW;
           canvas.height = curH;
         }
         const { colorFilter, colorFilterIntensity } = colorSettingsRef.current;
+        const dZoom = !zoomRangeRef.current ? Math.max(1, digitalZoomRef.current) : 1;
         ctx.filter = buildColorFilterString(colorFilter, colorFilterIntensity);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (dZoom > 1.01) {
+          const sw = vw / dZoom;
+          const sh = vh / dZoom;
+          const sx = (vw - sw) / 2;
+          const sy = (vh - sh) / 2;
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        } else {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        }
         ctx.filter = 'none';
       }
       liveFilterRafRef.current = window.requestAnimationFrame(drawLiveFrame);
@@ -371,7 +434,7 @@ export function RecorderScreen({
 
     liveFilterRafRef.current = window.requestAnimationFrame(drawLiveFrame);
 
-    const canvasStream = canvas.captureStream(24);
+    const canvasStream = canvas.captureStream(30);
     const combined = new MediaStream();
     const [canvasVideoTrack] = canvasStream.getVideoTracks();
     if (canvasVideoTrack) {
@@ -391,7 +454,15 @@ export function RecorderScreen({
       setErrorBanner(null);
       setCameraErrorDetail(null);
       setZoomRange(null);
+      zoomRangeRef.current = null;
       setCurrentZoom(1);
+      currentZoomRef.current = 1;
+      setDigitalZoom(1);
+      digitalZoomRef.current = 1;
+      setExposureRange(null);
+      exposureRangeRef.current = null;
+      setExposureValue(0);
+      setShowExposurePanel(false);
       setCameraStatus('loading');
 
       if (typeof window !== 'undefined' && window.isSecureContext === false) {
@@ -404,7 +475,7 @@ export function RecorderScreen({
 
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
         setCameraStatus('demo');
-        setActiveQualityLabel('720p');
+        setActiveQualityLabel('1080p');
         return;
       }
 
@@ -421,11 +492,31 @@ export function RecorderScreen({
         let stream: MediaStream | null = null;
         let audioUnavailable = false;
 
-        // Avoid forced portrait width/height so mobile sensors never start digitally zoomed/cropped
+        // Request 1080p as default, falling back to 720p and then camera default
         const attempts: Array<{
           videoOnly?: boolean;
           constraints: MediaStreamConstraints;
         }> = [
+          {
+            constraints: {
+              video: {
+                facingMode: { ideal: targetFacing },
+                width: { ideal: 1920 },
+                height: { ideal: 1080 },
+              },
+              audio: true,
+            },
+          },
+          {
+            constraints: {
+              video: {
+                facingMode: { ideal: targetFacing },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+              },
+              audio: true,
+            },
+          },
           {
             constraints: {
               video: { facingMode: { ideal: targetFacing } },
@@ -435,7 +526,22 @@ export function RecorderScreen({
           {
             videoOnly: true,
             constraints: {
-              video: { facingMode: { ideal: targetFacing } },
+              video: {
+                facingMode: { ideal: targetFacing },
+                width: { ideal: 1920 },
+                height: { ideal: 1080 },
+              },
+              audio: false,
+            },
+          },
+          {
+            videoOnly: true,
+            constraints: {
+              video: {
+                facingMode: { ideal: targetFacing },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+              },
               audio: false,
             },
           },
@@ -478,6 +584,7 @@ export function RecorderScreen({
             typeof videoTrack.getCapabilities === 'function'
               ? (videoTrack.getCapabilities() as MediaTrackCapabilities & {
                   zoom?: { min?: number; max?: number; step?: number };
+                  exposureCompensation?: { min?: number; max?: number; step?: number };
                 })
               : undefined;
 
@@ -511,7 +618,38 @@ export function RecorderScreen({
           }
 
           const trackSettings =
-            typeof videoTrack.getSettings === 'function' ? videoTrack.getSettings() : {};
+            typeof videoTrack.getSettings === 'function'
+              ? (videoTrack.getSettings() as MediaTrackSettings & {
+                  exposureCompensation?: number;
+                })
+              : {};
+
+          if (
+            caps?.exposureCompensation &&
+            typeof caps.exposureCompensation.min === 'number' &&
+            typeof caps.exposureCompensation.max === 'number' &&
+            caps.exposureCompensation.max > caps.exposureCompensation.min
+          ) {
+            const expRange: ExposureRange = {
+              min: caps.exposureCompensation.min,
+              max: caps.exposureCompensation.max,
+              step:
+                typeof caps.exposureCompensation.step === 'number' &&
+                caps.exposureCompensation.step > 0
+                  ? caps.exposureCompensation.step
+                  : 0.1,
+            };
+            const initialExp =
+              typeof trackSettings.exposureCompensation === 'number'
+                ? Math.min(expRange.max, Math.max(expRange.min, trackSettings.exposureCompensation))
+                : expRange.min <= 0 && expRange.max >= 0
+                  ? 0
+                  : expRange.min;
+            setExposureRange(expRange);
+            exposureRangeRef.current = expRange;
+            setExposureValue(Number(initialExp.toFixed(2)));
+          }
+
           const w = trackSettings.width ?? 0;
           const h = trackSettings.height ?? 0;
           if (w > 0 && h > 0) {
@@ -539,7 +677,7 @@ export function RecorderScreen({
           setCameraStatus('denied');
         } else {
           setCameraStatus('demo');
-          setActiveQualityLabel('720p');
+          setActiveQualityLabel('1080p');
         }
       }
     },
@@ -674,13 +812,14 @@ export function RecorderScreen({
     const isDemo = cameraStatus === 'demo';
     let sourceStream: MediaStream | null = streamRef.current;
 
+    const needsDigitalZoomCrop = !zoomRangeRef.current && digitalZoomRef.current > 1.01;
     if (
       isDemo &&
       demoCanvasRef.current &&
       typeof demoCanvasRef.current.captureStream === 'function'
     ) {
-      sourceStream = demoCanvasRef.current.captureStream(24);
-    } else if (!isDemo && colorSettingsRef.current.colorFilter !== 'original') {
+      sourceStream = demoCanvasRef.current.captureStream(30);
+    } else if (!isDemo && (colorSettingsRef.current.colorFilter !== 'original' || needsDigitalZoomCrop)) {
       const filteredStream = startLiveFilterLoop();
       if (filteredStream) {
         sourceStream = filteredStream;
@@ -694,18 +833,25 @@ export function RecorderScreen({
         : undefined,
       sourceHasAudio,
     );
+    const targetBitrate = activeQualityLabel === '1080p' ? 6_000_000 : 3_500_000;
 
     if (sourceStream && typeof MediaRecorder !== 'undefined') {
       let recorder: MediaRecorder | null = null;
       try {
         recorder = mimeType
-          ? new MediaRecorder(sourceStream, { mimeType })
-          : new MediaRecorder(sourceStream);
+          ? new MediaRecorder(sourceStream, { mimeType, videoBitsPerSecond: targetBitrate })
+          : new MediaRecorder(sourceStream, { videoBitsPerSecond: targetBitrate });
       } catch {
         try {
-          recorder = new MediaRecorder(sourceStream);
+          recorder = mimeType
+            ? new MediaRecorder(sourceStream, { mimeType })
+            : new MediaRecorder(sourceStream);
         } catch {
-          recorder = null;
+          try {
+            recorder = new MediaRecorder(sourceStream);
+          } catch {
+            recorder = null;
+          }
         }
       }
 
@@ -753,7 +899,7 @@ export function RecorderScreen({
         setElapsedSec((Date.now() - recordingStartedAtRef.current) / 1000);
       }
     }, 250);
-  }, [cameraStatus, finishRecording, startLiveFilterLoop]);
+  }, [activeQualityLabel, cameraStatus, finishRecording, startLiveFilterLoop]);
 
   const handleRecordButton = () => {
     if (countdown !== null) {
@@ -806,15 +952,15 @@ export function RecorderScreen({
     onUpdateSettings({ speed: next });
   };
 
-  // Pinch-to-zoom handlers (before AND during recording)
+  // Pinch-to-zoom handlers (before AND during recording; works with hardware zoom OR digital zoom fallback)
   const getPinchDistance = (
     p1: { x: number; y: number },
     p2: { x: number; y: number },
   ) => Math.hypot(p2.x - p1.x, p2.y - p1.y);
 
   const handleCameraPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (cameraStatus !== 'live' || !zoomRangeRef.current) return;
-    if ((event.target as HTMLElement).closest('button')) return;
+    if (cameraStatus !== 'live') return;
+    if ((event.target as HTMLElement).closest('button,input')) return;
     pinchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchPointersRef.current.size === 2) {
       const [p1, p2] = Array.from(pinchPointersRef.current.values());
@@ -828,7 +974,7 @@ export function RecorderScreen({
   const handleCameraPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!pinchPointersRef.current.has(event.pointerId)) return;
     pinchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pinchPointersRef.current.size === 2 && pinchStartRef.current && zoomRangeRef.current) {
+    if (pinchPointersRef.current.size === 2 && pinchStartRef.current) {
       const [p1, p2] = Array.from(pinchPointersRef.current.values());
       const dist = getPinchDistance(p1, p2);
       if (pinchStartRef.current.dist > 0) {
@@ -855,6 +1001,8 @@ export function RecorderScreen({
   const previewFilterStyle = activeCssFilter !== 'none' ? { filter: activeCssFilter } : undefined;
   const zoomLevels = getSupportedZoomLevels(zoomRange?.min, zoomRange?.max);
   const showZoomControls = cameraStatus === 'live' && zoomLevels.length > 0;
+  const showExposureControl = cameraStatus === 'live' && exposureRange !== null;
+  const exposureLabel = `${exposureValue > 0 ? '+' : ''}${exposureValue.toFixed(1)}`;
   const recordDisabled =
     cameraStatus === 'denied' || cameraStatus === 'prompt' || cameraStatus === 'loading';
 
@@ -887,9 +1035,9 @@ export function RecorderScreen({
         onPointerMove={handleCameraPointerMove}
         onPointerUp={handleCameraPointerEnd}
         onPointerCancel={handleCameraPointerEnd}
-        style={{ touchAction: showZoomControls ? 'none' : 'auto' }}
+        style={{ touchAction: cameraStatus === 'live' ? 'none' : 'auto' }}
       >
-        {/* Full-Bleed Camera Layer (always mounted, zero forced crop, object-contain) */}
+        {/* Full-Bleed Camera Layer (always mounted, zero forced crop, digital pinch-to-zoom fallback) */}
         <video
           ref={videoRef}
           autoPlay
@@ -898,12 +1046,18 @@ export function RecorderScreen({
           onLoadedMetadata={(e) => {
             e.currentTarget.play().catch(() => {});
           }}
-          style={previewFilterStyle}
-          className={`absolute inset-0 z-0 h-full w-full bg-[#111312] transition-opacity duration-200 ${
+          style={{
+            ...(previewFilterStyle ?? {}),
+            transform:
+              !zoomRange && digitalZoom > 1.01
+                ? `${showMirroredPreview ? 'scaleX(-1) ' : ''}scale(${digitalZoom.toFixed(2)})`
+                : showMirroredPreview
+                  ? 'scaleX(-1)'
+                  : undefined,
+          }}
+          className={`absolute inset-0 z-0 h-full w-full origin-center bg-[#111312] transition-opacity duration-200 ${
             isCompactLandscape ? 'object-contain' : 'object-cover'
-          } ${
-            cameraStatus === 'live' ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          } ${showMirroredPreview ? '-scale-x-100' : ''}`}
+          } ${cameraStatus === 'live' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         />
 
         {cameraStatus === 'demo' && (
@@ -983,7 +1137,7 @@ export function RecorderScreen({
                   type="button"
                   onClick={() => {
                     setCameraStatus('demo');
-                    setActiveQualityLabel('720p');
+                    setActiveQualityLabel('1080p');
                   }}
                   className="h-12 w-full rounded-[14px] border border-white/25 px-5 text-[14.5px] font-medium text-white hover:bg-white/10 cursor-pointer"
                 >
@@ -1026,7 +1180,7 @@ export function RecorderScreen({
                   type="button"
                   onClick={() => {
                     setCameraStatus('demo');
-                    setActiveQualityLabel('720p');
+                    setActiveQualityLabel('1080p');
                   }}
                   className="h-12 w-full rounded-[14px] border border-white/25 px-5 text-[14.5px] font-medium text-white hover:bg-white/10 cursor-pointer"
                 >
@@ -1044,52 +1198,12 @@ export function RecorderScreen({
           </div>
         )}
 
-        {/* PORTRAIT STUDIO LAYOUT (refined from attached image_5440ad10.png) */}
+        {/* PORTRAIT STUDIO LAYOUT: text flush at very top edge next to camera; Close, Timer & Settings in bottom bar */}
         {(cameraStatus === 'live' || cameraStatus === 'demo') && !isCompactLandscape && (
-          <div className="relative z-20 flex h-full w-full flex-col pt-safe pb-safe">
-            {/* Top floating bar: X close | Timer pill | Sliders */}
-            <header className="relative z-30 flex shrink-0 items-center justify-between px-4 pt-3">
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label={PT_COPY.recorder.close}
-                className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#111312]/50 text-white backdrop-blur-md transition-colors hover:bg-[#111312]/75 cursor-pointer"
-              >
-                <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-              </button>
-
-              <div
-                data-testid="recording-timer"
-                aria-live="off"
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 bg-[#111312]/50 px-4 text-[14px] font-semibold text-white tabular-nums backdrop-blur-md"
-              >
-                {isRecording && (
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#C4271B]" aria-hidden="true" />
-                )}
-                <span>{formatRecordingTimer(elapsedSec)}</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSheet(sheet === 'appearance' ? 'none' : 'appearance')}
-                aria-label={PT_COPY.recorder.appearanceLabel}
-                className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#111312]/50 text-white backdrop-blur-md transition-colors hover:bg-[#111312]/75 cursor-pointer"
-              >
-                <SlidersHorizontal className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
-              </button>
-            </header>
-
-            {!isRecording && cameraStatus === 'demo' && (
-              <div className="relative z-20 mt-2 flex justify-center">
-                <span className="text-[11.5px] font-medium text-white/75 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                  {PT_COPY.recorder.demoBadge}
-                </span>
-              </div>
-            )}
-
-            {/* Frameless floating Teleprompter zone */}
+          <div className="relative z-20 flex h-full w-full flex-col pb-safe">
+            {/* Frameless floating Teleprompter zone right at the very top edge beside the lens */}
             <div
-              className={`relative z-10 mt-1 flex w-full px-1 ${
+              className={`relative z-10 flex w-full px-1 pt-0 mt-0 ${
                 isNearLens ? 'flex-1 min-h-0 flex-col justify-start' : 'flex-1 min-h-0 flex-col'
               }`}
             >
@@ -1132,6 +1246,18 @@ export function RecorderScreen({
               </div>
             )}
 
+            {/* Compact zoom indicator pill shown when user pinches to zoom digitally or on hardware */}
+            {cameraStatus === 'live' && currentZoom > 1.04 && (
+              <button
+                type="button"
+                onClick={() => applyHardwareZoom(1)}
+                title="Repor zoom para 1×"
+                className="absolute left-3 bottom-44 z-30 inline-flex h-8 items-center rounded-full border border-white/20 bg-[#111312]/65 px-2.5 text-[12px] font-semibold text-white tabular-nums backdrop-blur-md cursor-pointer"
+              >
+                {currentZoom.toFixed(1)}×
+              </button>
+            )}
+
             {/* Slim vertical live microphone meter tucked near bottom-right edge */}
             {hasAudioTrack && (
               <div
@@ -1150,6 +1276,36 @@ export function RecorderScreen({
 
             {/* Bottom symmetrical 5-control thumb dock */}
             <footer className="relative z-30 shrink-0 flex flex-col items-center gap-2 px-4 pb-5">
+              {showExposureControl && exposureRange && showExposurePanel && (
+                <div
+                  data-testid="exposure-slider-panel"
+                  className="mb-1 flex w-full max-w-[356px] items-center gap-3 rounded-full border border-white/15 bg-[#111312]/75 px-4 py-2.5 backdrop-blur-md"
+                >
+                  <Sun className="h-4 w-4 shrink-0 text-white/85" strokeWidth={1.85} aria-hidden="true" />
+                  <input
+                    type="range"
+                    aria-label="Ajustar exposição"
+                    min={exposureRange.min}
+                    max={exposureRange.max}
+                    step={exposureRange.step}
+                    value={exposureValue}
+                    onChange={(e) => applyHardwareExposure(Number(e.target.value))}
+                    className="tp-slider flex-1 bg-white/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyHardwareExposure(
+                        exposureRange.min <= 0 && exposureRange.max >= 0 ? 0 : exposureRange.min,
+                      )
+                    }
+                    title="Repor brilho"
+                    className="min-w-[44px] rounded-full bg-white/10 px-2 py-1 text-[12px] font-semibold text-white tabular-nums hover:bg-white/20 cursor-pointer"
+                  >
+                    {exposureLabel}
+                  </button>
+                </div>
+              )}
               {errorBanner && (
                 <div
                   role="alert"
@@ -1169,6 +1325,60 @@ export function RecorderScreen({
                   <span>Em pausa · continuar</span>
                 </button>
               )}
+
+              {/* Utility row moved from top bar: Close | Timer | Exposure (if supported) | Settings */}
+              <div className="flex w-full max-w-[356px] items-center justify-between gap-2 pb-1">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label={PT_COPY.recorder.close}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#111312]/55 text-white backdrop-blur-md transition-colors hover:bg-[#111312]/80 cursor-pointer shrink-0"
+                >
+                  <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                </button>
+
+                <div
+                  data-testid="recording-timer"
+                  aria-live="off"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 bg-[#111312]/55 px-4 text-[13.5px] font-semibold text-white tabular-nums backdrop-blur-md"
+                >
+                  {isRecording && (
+                    <span className="h-2 w-2 rounded-full bg-[#C4271B]" aria-hidden="true" />
+                  )}
+                  <span>{formatRecordingTimer(elapsedSec)}</span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {showExposureControl && exposureRange && (
+                    <button
+                      type="button"
+                      data-testid="exposure-toggle-button"
+                      onClick={() => {
+                        setSheet('none');
+                        setShowExposurePanel((prev) => !prev);
+                      }}
+                      aria-pressed={showExposurePanel}
+                      aria-label="Brilho e exposição"
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition-colors cursor-pointer ${
+                        showExposurePanel || Math.abs(exposureValue) >= 0.05
+                          ? 'border-white/40 bg-white text-[#151716]'
+                          : 'border-white/15 bg-[#111312]/55 text-white hover:bg-[#111312]/80'
+                      }`}
+                    >
+                      <Sun className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setSheet(sheet === 'appearance' ? 'none' : 'appearance')}
+                    aria-label={PT_COPY.recorder.appearanceLabel}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#111312]/55 text-white backdrop-blur-md transition-colors hover:bg-[#111312]/80 cursor-pointer shrink-0"
+                  >
+                    <SlidersHorizontal className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
 
               <div className="flex w-full max-w-[356px] items-center justify-between gap-2">
                 <button
@@ -1249,8 +1459,51 @@ export function RecorderScreen({
         {/* LANDSCAPE STUDIO LAYOUT (inspired by attached image_038c8381.png) */}
         {(cameraStatus === 'live' || cameraStatus === 'demo') && isCompactLandscape && (
           <div className="relative z-20 h-full w-full overflow-hidden">
-            {/* Left column: Back + Settings + scrolling script (stops before centered 9:16 frame) */}
-            <div className="absolute left-4 top-3 bottom-3 flex w-[calc(50%-118px)] max-w-[300px] min-w-0 flex-col gap-2">
+            {/* Left column: scrolling script right at the very top edge; Back + Settings + Exposure along bottom */}
+            <div className="absolute left-4 top-1 bottom-3 flex w-[calc(50%-118px)] max-w-[300px] min-w-0 flex-col gap-2">
+              <div className="min-h-0 flex-1">
+                <TeleprompterOverlay
+                  body={script.body}
+                  settings={settings}
+                  isScrolling={isScrolling}
+                  isRecording={isRecording}
+                  resetSignal={resetSignal}
+                  variant="landscape"
+                  onToggleScroll={() => setIsScrolling((prev) => !prev)}
+                />
+              </div>
+
+              {showExposureControl && exposureRange && showExposurePanel && (
+                <div
+                  data-testid="exposure-slider-panel"
+                  className="flex items-center gap-2.5 rounded-full border border-white/15 bg-[#111312]/80 px-3.5 py-2 backdrop-blur-sm"
+                >
+                  <Sun className="h-3.5 w-3.5 shrink-0 text-white/85" strokeWidth={1.85} aria-hidden="true" />
+                  <input
+                    type="range"
+                    aria-label="Ajustar exposição"
+                    min={exposureRange.min}
+                    max={exposureRange.max}
+                    step={exposureRange.step}
+                    value={exposureValue}
+                    onChange={(e) => applyHardwareExposure(Number(e.target.value))}
+                    className="tp-slider min-w-0 flex-1 bg-white/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyHardwareExposure(
+                        exposureRange.min <= 0 && exposureRange.max >= 0 ? 0 : exposureRange.min,
+                      )
+                    }
+                    title="Repor brilho"
+                    className="min-w-[40px] rounded-full bg-white/10 px-2 py-0.5 text-[11.5px] font-semibold text-white tabular-nums hover:bg-white/20 cursor-pointer"
+                  >
+                    {exposureLabel}
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1268,18 +1521,25 @@ export function RecorderScreen({
                 >
                   <SettingsIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 </button>
-              </div>
-
-              <div className="min-h-0 flex-1">
-                <TeleprompterOverlay
-                  body={script.body}
-                  settings={settings}
-                  isScrolling={isScrolling}
-                  isRecording={isRecording}
-                  resetSignal={resetSignal}
-                  variant="landscape"
-                  onToggleScroll={() => setIsScrolling((prev) => !prev)}
-                />
+                {showExposureControl && exposureRange && (
+                  <button
+                    type="button"
+                    data-testid="exposure-toggle-button"
+                    onClick={() => {
+                      setSheet('none');
+                      setShowExposurePanel((prev) => !prev);
+                    }}
+                    aria-pressed={showExposurePanel}
+                    aria-label="Brilho e exposição"
+                    className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                      showExposurePanel || Math.abs(exposureValue) >= 0.05
+                        ? 'border-white/40 bg-white text-[#151716]'
+                        : 'border-white/15 bg-[#111312]/75 text-white hover:bg-[#111312]'
+                    }`}
+                  >
+                    <Sun className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
 

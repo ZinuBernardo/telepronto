@@ -49,6 +49,85 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Apply TelePronto app launcher icons
+        run: |
+          npm install --no-save sharp
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const sharp = require("sharp");
+
+            const resDir = path.join("android", "app", "src", "main", "res");
+            const densities = [
+              { name: "mdpi", legacy: 48, fg: 108 },
+              { name: "hdpi", legacy: 72, fg: 162 },
+              { name: "xhdpi", legacy: 96, fg: 216 },
+              { name: "xxhdpi", legacy: 144, fg: 324 },
+              { name: "xxxhdpi", legacy: 192, fg: 432 },
+            ];
+
+            // Transparent glyph optically centered inside 512x512 canvas with safe padding for Android adaptive icons
+            const foregroundSvg = Buffer.from(`
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+                <g transform="translate(256 256) scale(0.62) translate(-256 -277.5)">
+                  <rect x="136" y="116" width="240" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.45"/>
+                  <rect x="108" y="176" width="296" height="36" rx="18" fill="#FFFFFF"/>
+                  <rect x="156" y="242" width="200" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.55"/>
+                  <circle cx="256" cy="364" r="68" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+                  <circle cx="256" cy="364" r="46" fill="#C4271B"/>
+                </g>
+              </svg>
+            `);
+
+            // Round legacy mask for Android < 8 launchers
+            const roundMask = (size) =>
+              Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size/2}" cy="${size/2}" r="${size/2}" fill="#fff"/></svg>`);
+
+            (async () => {
+              for (const d of densities) {
+                const dir = path.join(resDir, `mipmap-${d.name}`);
+                fs.mkdirSync(dir, { recursive: true });
+
+                await sharp("public/icon.svg")
+                  .resize(d.legacy, d.legacy)
+                  .png()
+                  .toFile(path.join(dir, "ic_launcher.png"));
+
+                await sharp("public/pwa-maskable-512x512.png")
+                  .resize(d.legacy, d.legacy)
+                  .composite([{ input: roundMask(d.legacy), blend: "dest-in" }])
+                  .png()
+                  .toFile(path.join(dir, "ic_launcher_round.png"));
+
+                await sharp(foregroundSvg)
+                  .resize(d.fg, d.fg)
+                  .png()
+                  .toFile(path.join(dir, "ic_launcher_foreground.png"));
+              }
+
+              // Ensure adaptive icon background matches #111312
+              const valuesDir = path.join(resDir, "values");
+              fs.mkdirSync(valuesDir, { recursive: true });
+              fs.writeFileSync(
+                path.join(valuesDir, "ic_launcher_background.xml"),
+                `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#111312</color>\n</resources>\n`,
+                "utf8"
+              );
+
+              // Ensure adaptive icon XML references our color background and foreground mipmap
+              const anyDpiDir = path.join(resDir, "mipmap-anydpi-v26");
+              fs.mkdirSync(anyDpiDir, { recursive: true });
+              const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n`;
+              fs.writeFileSync(path.join(anyDpiDir, "ic_launcher.xml"), adaptiveXml, "utf8");
+              fs.writeFileSync(path.join(anyDpiDir, "ic_launcher_round.xml"), adaptiveXml, "utf8");
+
+              console.log("Applied TelePronto launcher icons successfully.");
+            })().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '
+
       - name: Add Camera, Microphone and Wake Lock permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"

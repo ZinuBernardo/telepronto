@@ -19,7 +19,7 @@ export interface UseAppUpdateResult {
   dismissUpdate: () => void;
 }
 
-export function useAppUpdate(): UseAppUpdateResult {
+export function useAppUpdate(autoApply = false): UseAppUpdateResult {
   const [versionMismatch, setVersionMismatch] = useState(false);
   const [remoteVersion, setRemoteVersion] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -27,6 +27,7 @@ export function useAppUpdate(): UseAppUpdateResult {
   const [checkStatus, setCheckStatus] = useState<UpdateCheckStatus>('idle');
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const checkingRef = useRef(false);
+  const autoAppliedRef = useRef(false);
 
   const {
     needRefresh: [swNeedRefresh],
@@ -114,10 +115,13 @@ export function useAppUpdate(): UseAppUpdateResult {
     window.addEventListener('focus', handleOnline);
     window.addEventListener('online', handleOnline);
 
-    // Primeira verificação discreta após o arranque
-    const initialTimer = window.setTimeout(() => {
-      void checkForUpdates(false);
-    }, 3500);
+    // Primeira verificação após o arranque (imediata no site, discreta na app)
+    const initialTimer = window.setTimeout(
+      () => {
+        void checkForUpdates(false);
+      },
+      autoApply ? 400 : 3500,
+    );
 
     return () => {
       window.clearInterval(intervalId);
@@ -126,7 +130,7 @@ export function useAppUpdate(): UseAppUpdateResult {
       window.removeEventListener('focus', handleOnline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [checkForUpdates]);
+  }, [autoApply, checkForUpdates]);
 
   const applyUpdate = useCallback(async () => {
     setIsUpdating(true);
@@ -140,6 +144,25 @@ export function useAppUpdate(): UseAppUpdateResult {
       window.location.reload();
     }
   }, [swNeedRefresh, updateServiceWorker]);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || !autoApply) return;
+    if (!swNeedRefresh && !versionMismatch) return;
+    if (autoAppliedRef.current) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const targetKey = remoteVersion || 'sw-update';
+    try {
+      const lastApplied = window.sessionStorage.getItem('telepronto_auto_reloaded');
+      if (lastApplied === targetKey) return;
+      window.sessionStorage.setItem('telepronto_auto_reloaded', targetKey);
+    } catch {
+      // sessionStorage pode estar bloqueado; prossegue protegido por ref
+    }
+
+    autoAppliedRef.current = true;
+    void applyUpdate();
+  }, [applyUpdate, autoApply, remoteVersion, swNeedRefresh, versionMismatch]);
 
   const dismissUpdate = useCallback(() => {
     setDismissed(true);
