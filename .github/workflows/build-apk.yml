@@ -28,7 +28,21 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Determine release version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v$(date -u +%Y.%m.%d-%H%M)"
+          fi
+          BUILD_ID="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_id=${BUILD_ID}" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies and build web app
+        env:
+          VITE_APP_BUILD_ID: ${{ steps.meta.outputs.build_id }}
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -128,7 +142,7 @@ jobs:
             });
           '
 
-      - name: Add Camera, Microphone and Wake Lock permissions
+      - name: Add Android permissions and in-app APK updater
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           node -e '
@@ -139,7 +153,9 @@ jobs:
               "android.permission.CAMERA",
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
-              "android.permission.WAKE_LOCK"
+              "android.permission.WAKE_LOCK",
+              "android.permission.INTERNET",
+              "android.permission.REQUEST_INSTALL_PACKAGES"
             ];
             for (const perm of perms) {
               if (!xml.includes(perm)) {
@@ -151,6 +167,236 @@ jobs:
             }
             fs.writeFileSync(p, xml, "utf8");
           '
+
+          # Ensure FileProvider exposes the private updates cache folder (single overwritten APK)
+          mkdir -p android/app/src/main/res/xml
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/res/xml/file_paths.xml";
+            const entry = `    <cache-path name="apk_updates" path="updates/" />`;
+            if (fs.existsSync(p)) {
+              let xml = fs.readFileSync(p, "utf8");
+              if (!xml.includes("apk_updates")) {
+                xml = xml.replace("</paths>", `${entry}\n</paths>`);
+                fs.writeFileSync(p, xml, "utf8");
+              }
+            } else {
+              fs.writeFileSync(
+                p,
+                `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n${entry}\n</paths>\n`,
+                "utf8"
+              );
+            }
+          '
+
+          mkdir -p android/app/src/main/java/ao/telepronto/app
+          cat << 'EOF' > android/app/src/main/java/ao/telepronto/app/AppUpdaterPlugin.java
+          package ao.telepronto.app;
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.BufferedInputStream;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+
+          @CapacitorPlugin(name = "TeleProntoUpdater")
+          public class AppUpdaterPlugin extends Plugin {
+              private static final String UPDATES_DIR = "updates";
+              private static final String APK_NAME = "telepronto-update.apk";
+
+              @Override
+              public void load() {
+                  cleanupCachedApks();
+              }
+
+              private File getUpdatesDir() {
+                  File dir = new File(getContext().getCacheDir(), UPDATES_DIR);
+                  if (!dir.exists()) {
+                      dir.mkdirs();
+                  }
+                  return dir;
+              }
+
+              private void cleanupCachedApks() {
+                  File dir = new File(getContext().getCacheDir(), UPDATES_DIR);
+                  if (!dir.exists()) return;
+                  File[] files = dir.listFiles();
+                  if (files == null) return;
+                  for (File f : files) {
+                      try {
+                          f.delete();
+                      } catch (Exception ignored) {
+                      }
+                  }
+              }
+
+              private boolean isAllowedUrl(String rawUrl) {
+                  if (rawUrl == null) return false;
+                  return rawUrl.startsWith("https://github.com/")
+                      || rawUrl.startsWith("https://objects.githubusercontent.com/")
+                      || rawUrl.startsWith("https://release-assets.githubusercontent.com/");
+              }
+
+              private HttpURLConnection openWithRedirects(String startUrl) throws Exception {
+                  String current = startUrl;
+                  for (int hops = 0; hops < 6; hops++) {
+                      if (!isAllowedUrl(current)) {
+                          throw new SecurityException("Blocked redirect URL");
+                      }
+                      HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+                      conn.setInstanceFollowRedirects(false);
+                      conn.setConnectTimeout(15000);
+                      conn.setReadTimeout(60000);
+                      conn.setRequestProperty("User-Agent", "TelePronto-Android-Updater");
+                      int code = conn.getResponseCode();
+                      if (code == HttpURLConnection.HTTP_MOVED_PERM
+                          || code == HttpURLConnection.HTTP_MOVED_TEMP
+                          || code == HttpURLConnection.HTTP_SEE_OTHER
+                          || code == 307
+                          || code == 308) {
+                          String next = conn.getHeaderField("Location");
+                          conn.disconnect();
+                          if (next == null || next.isEmpty()) {
+                              throw new IllegalStateException("Redirect without location");
+                          }
+                          current = next;
+                          continue;
+                      }
+                      if (code < 200 || code >= 300) {
+                          conn.disconnect();
+                          throw new IllegalStateException("HTTP " + code);
+                      }
+                      return conn;
+                  }
+                  throw new IllegalStateException("Too many redirects");
+              }
+
+              private void launchInstaller(File apkFile, PluginCall call) {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                      && !getContext().getPackageManager().canRequestPackageInstalls()) {
+                      Intent settingsIntent = new Intent(
+                          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                          Uri.parse("package:" + getContext().getPackageName())
+                      );
+                      settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(settingsIntent);
+
+                      JSObject res = new JSObject();
+                      res.put("status", "permission_required");
+                      res.put("apkReady", true);
+                      call.resolve(res);
+                      return;
+                  }
+
+                  Uri apkUri = FileProvider.getUriForFile(
+                      getContext(),
+                      getContext().getPackageName() + ".fileprovider",
+                      apkFile
+                  );
+                  Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                  installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                  installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  getContext().startActivity(installIntent);
+
+                  JSObject res = new JSObject();
+                  res.put("status", "installer_opened");
+                  call.resolve(res);
+              }
+
+              @PluginMethod
+              public void installCachedApk(PluginCall call) {
+                  File apkFile = new File(getUpdatesDir(), APK_NAME);
+                  if (!apkFile.exists() || apkFile.length() == 0) {
+                      JSObject res = new JSObject();
+                      res.put("status", "missing");
+                      call.resolve(res);
+                      return;
+                  }
+                  try {
+                      launchInstaller(apkFile, call);
+                  } catch (Exception e) {
+                      call.reject("Could not open installer", e);
+                  }
+              }
+
+              @PluginMethod
+              public void downloadAndInstall(PluginCall call) {
+                  String url = call.getString("url");
+                  if (!isAllowedUrl(url)) {
+                      call.reject("Invalid update URL");
+                      return;
+                  }
+
+                  new Thread(() -> {
+                      HttpURLConnection conn = null;
+                      try {
+                          cleanupCachedApks();
+                          File apkFile = new File(getUpdatesDir(), APK_NAME);
+
+                          conn = openWithRedirects(url);
+                          long totalBytes = conn.getContentLengthLong();
+                          long readBytes = 0;
+                          int lastPercent = -1;
+
+                          try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                               FileOutputStream out = new FileOutputStream(apkFile)) {
+                              byte[] buffer = new byte[16384];
+                              int count;
+                              while ((count = in.read(buffer)) != -1) {
+                                  out.write(buffer, 0, count);
+                                  readBytes += count;
+                                  if (totalBytes > 0) {
+                                      int percent = (int) Math.min(100, (readBytes * 100L) / totalBytes);
+                                      if (percent == 100 || percent - lastPercent >= 4) {
+                                          lastPercent = percent;
+                                          JSObject progress = new JSObject();
+                                          progress.put("percent", percent);
+                                          notifyListeners("progress", progress);
+                                      }
+                                  }
+                              }
+                              out.flush();
+                          }
+
+                          launchInstaller(apkFile, call);
+                      } catch (Exception e) {
+                          cleanupCachedApks();
+                          call.reject("Download failed", e);
+                      } finally {
+                          if (conn != null) {
+                              conn.disconnect();
+                          }
+                      }
+                  }).start();
+              }
+          }
+          EOF
+
+          cat << 'EOF' > android/app/src/main/java/ao/telepronto/app/MainActivity.java
+          package ao.telepronto.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(AppUpdaterPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          EOF
         env:
           MANIFEST: android/app/src/main/AndroidManifest.xml
 
@@ -161,15 +407,9 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Prepare release artifacts
-        id: meta
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk telepronto.apk
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v$(date -u +%Y.%m.%d-%H%M)"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          TAG="${{ steps.meta.outputs.tag }}"
           node -e '
             const fs = require("fs");
             const tag = process.argv[1];

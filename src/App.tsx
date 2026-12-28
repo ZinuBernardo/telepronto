@@ -10,6 +10,7 @@ import { SettingsScreen } from './components/SettingsScreen';
 import { UpdatePromptModal } from './components/UpdatePromptModal';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import type { Recording, ScreenRoute, Script, Settings } from './types/telepronto';
+import { isAndroidDevice, isNativeAndroidApp, isStandalonePWA } from './utils/appVersion';
 import { PT_COPY, type ScriptTemplate } from './utils/copy';
 import {
   deleteVideoBlob,
@@ -26,13 +27,13 @@ import { DEFAULT_SETTINGS, generateId, sanitizeSettings } from './utils/teleprom
 
 function shouldSkipLanding(): boolean {
   if (typeof window === 'undefined') return false;
-  const { pathname, search, protocol } = window.location;
+  if (isNativeAndroidApp()) return true;
+  if (isStandalonePWA()) return true;
+  // Android web users must download and install the APK rather than running in browser
+  if (isAndroidDevice()) return false;
+  const { pathname, search } = window.location;
   if (pathname === '/app' || pathname.startsWith('/app/')) return true;
   if (search.includes('app=1') || search.includes('empty=1')) return true;
-  if (protocol === 'capacitor:' || 'Capacitor' in window) return true;
-  const nav = navigator as Navigator & { standalone?: boolean };
-  if (nav.standalone === true) return true;
-  if (window.matchMedia?.('(display-mode: standalone)').matches) return true;
   return false;
 }
 
@@ -76,6 +77,14 @@ export default function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleOpenApp = useCallback(() => {
+    setShowLanding(false);
+    setRoute('home');
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/app')) {
+      window.history.pushState(null, '', '/app');
+    }
   }, []);
 
   // Cleanup allocated ObjectURLs on unmount
@@ -439,7 +448,7 @@ export default function App() {
   if (showLanding) {
     return (
       <>
-        <LandingPage />
+        <LandingPage onOpenApp={handleOpenApp} />
         <OfflineIndicator />
       </>
     );
@@ -452,6 +461,11 @@ export default function App() {
       <UpdatePromptModal
         open={appUpdate.updateAvailable && route !== 'recorder'}
         isUpdating={appUpdate.isUpdating}
+        remoteVersion={appUpdate.remoteVersion}
+        remoteSizeMb={appUpdate.remoteSizeMb}
+        downloadProgress={appUpdate.downloadProgress}
+        permissionNeeded={appUpdate.permissionNeeded}
+        errorMessage={appUpdate.errorMessage}
         onUpdateNow={appUpdate.applyUpdate}
         onDismiss={appUpdate.dismissUpdate}
       />

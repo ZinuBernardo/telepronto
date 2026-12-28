@@ -153,8 +153,8 @@ footer a:hover{color:var(--ink)}
     <div style="border-top:1px solid var(--line)">
       <details><summary>O texto aparece no vídeo?</summary><p>Não. O teleprompter só aparece no teu ecrã.</p></details>
       <details><summary>Os meus roteiros vão para a internet?</summary><p>Não. Ficam guardados no telemóvel. Se desinstalares a app, são apagados.</p></details>
-      <details><summary>Funciona no iPhone?</summary><p>Ainda não. Esta versão é só para Android.</p></details>
-      <details><summary>Como atualizo a app?</summary><p>Volta a esta página, baixa a versão mais recente e instala por cima.</p></details>
+      <details><summary>Funciona no iPhone?</summary><p>Sim. No iPhone usa o TelePronto pelo Safari e adiciona ao ecrã inicial para abrir como app.</p></details>
+      <details><summary>Como atualizo a app?</summary><p>No Android, a app avisa quando houver uma nova versão. No iPhone, atualiza automaticamente pelo Safari.</p></details>
     </div>
   </div>
 </div></section>
@@ -174,44 +174,63 @@ footer a:hover{color:var(--ink)}
 </div></footer>
 
 <script>
-const DEFAULT_REPO = "ZinuBernardo/telepronto";
-function resolveRepo() {
-  const params = new URLSearchParams(window.location.search || "");
-  const q = (params.get("repo") || "").trim();
-  if (q.includes("/")) return q;
-  if (!DEFAULT_REPO.startsWith("UTILIZADOR/") && DEFAULT_REPO.includes("/")) return DEFAULT_REPO;
-  const host = window.location.hostname || "";
-  if (host.endsWith(".github.io")) {
-    const owner = host.replace(".github.io", "");
-    const parts = (window.location.pathname || "/").split("/").filter(Boolean);
-    if (owner && parts[0]) return owner + "/" + parts[0];
-  }
-  return "";
-}
-const REPO = resolveRepo();
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const all = s => document.querySelectorAll(s);
-if (REPO) {
-  all('.download').forEach(a => a.href = "https://github.com/" + REPO + "/releases/latest/download/telepronto.apk");
-  fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
-    .then(r => r.ok ? r.json() : Promise.reject())
-    .then(release => {
-      const apk = release.assets.find(a => a.name.toLowerCase().endsWith(".apk"));
-      if (!apk) return;
-      all('.download').forEach(a => a.href = apk.browser_download_url);
-      all('.version').forEach(e => e.textContent = "Versão " + release.tag_name.replace(/^v/, "") + " · " + (apk.size / 1048576).toFixed(1) + " MB · Android");
-    })
-    .catch(() => {});
-  const MIN_SHOW = 0;
-  fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=100")
-    .then(r => r.ok ? r.json() : Promise.reject())
-    .then(list => {
-      const total = list.flatMap(r => r.assets).filter(a => a.name.toLowerCase().endsWith(".apk")).reduce((n, a) => n + a.download_count, 0);
-      if (total < MIN_SHOW) return;
-      const el = document.querySelector('.count');
-      el.textContent = total === 1 ? "1 download até agora" : total.toLocaleString('pt-PT') + " downloads até agora";
-      el.hidden = false;
-    })
-    .catch(() => {});
+
+if (isIOS) {
+  all('.download').forEach(a => {
+    a.href = "/app";
+    a.textContent = a.classList.contains('nav-cta') ? "Abrir no iPhone" : "Abrir no iPhone";
+  });
+  const ver = document.querySelector('.version');
+  if (ver) ver.textContent = "Funciona no Safari · Sem precisar da App Store";
+  const count = document.querySelector('.count');
+  if (count) count.hidden = true;
+  const installTitle = document.querySelector('#instalar h2');
+  if (installTitle) installTitle.textContent = "Como instalar no iPhone";
+  const installList = document.querySelector('#instalar ol.install');
+  if (installList) {
+    installList.innerHTML = '<li>Abre este site no Safari do teu iPhone ou iPad.</li><li>Toca no ícone Partilhar na barra inferior do Safari.</li><li>Escolhe "Adicionar ao Ecrã Principal" e confirma em "Adicionar".</li>';
+  }
+} else {
+  const DEFAULT_REPO = "ZinuBernardo/telepronto";
+  function resolveRepo() {
+    const params = new URLSearchParams(window.location.search || "");
+    const q = (params.get("repo") || "").trim();
+    if (q.includes("/")) return q;
+    if (!DEFAULT_REPO.startsWith("UTILIZADOR/") && DEFAULT_REPO.includes("/")) return DEFAULT_REPO;
+    const host = window.location.hostname || "";
+    if (host.endsWith(".github.io")) {
+      const owner = host.replace(".github.io", "");
+      const parts = (window.location.pathname || "/").split("/").filter(Boolean);
+      if (owner && parts[0]) return owner + "/" + parts[0];
+    }
+    return "";
+  }
+  const REPO = resolveRepo();
+  if (REPO) {
+    all('.download').forEach(a => a.href = "https://github.com/" + REPO + "/releases/latest/download/telepronto.apk");
+    fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(release => {
+        const apk = release.assets.find(a => a.name.toLowerCase().endsWith(".apk"));
+        if (!apk) return;
+        all('.download').forEach(a => a.href = apk.browser_download_url);
+        all('.version').forEach(e => e.textContent = "Versão " + release.tag_name.replace(/^v/, "") + " · " + (apk.size / 1048576).toFixed(1) + " MB · Android");
+      })
+      .catch(() => {});
+    const MIN_SHOW = 0;
+    fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=100")
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(list => {
+        const total = list.flatMap(r => r.assets).filter(a => a.name.toLowerCase().endsWith(".apk")).reduce((n, a) => n + a.download_count, 0);
+        if (total < MIN_SHOW) return;
+        const el = document.querySelector('.count');
+        el.textContent = total === 1 ? "1 download até agora" : total.toLocaleString('pt-PT') + " downloads até agora";
+        el.hidden = false;
+      })
+      .catch(() => {});
+  }
 }
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   let s = 0;

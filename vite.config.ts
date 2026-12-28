@@ -15,7 +15,8 @@ function createBuildId(): string {
 }
 
 export default defineConfig(({command}) => {
-  const appBuildId = command === 'build' ? createBuildId() : 'dev';
+  const envBuildId = (process.env.VITE_APP_BUILD_ID || '').trim().replace(/^v/, '');
+  const appBuildId = command === 'build' ? envBuildId || createBuildId() : 'dev';
   const builtAt = new Date().toISOString();
 
   return {
@@ -70,6 +71,7 @@ export default defineConfig(({command}) => {
       },
       VitePWA({
         registerType: 'prompt',
+        injectRegister: false,
         includeAssets: [
           'favicon.ico',
           'favicon-32x32.png',

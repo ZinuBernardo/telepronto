@@ -36,6 +36,7 @@ import {
   generateId,
 } from '../utils/teleprompter';
 import { PWAInstallButton } from './PWAInstallButton';
+import { isIOSDevice } from '../utils/appVersion';
 
 interface SettingsScreenProps {
   scripts: Script[];
@@ -751,14 +752,16 @@ export function SettingsScreen({
 
         {/* Install & Updates */}
         <section className="rounded-[14px] border border-[#E3E1DB] bg-white p-5 space-y-5">
-          <div>
-            <h2 className="text-[18px] font-semibold text-[#151716]">Instalar no telemóvel</h2>
-            <div className="mt-2">
-              <PWAInstallButton variant="card" />
+          {isIOSDevice() && (
+            <div>
+              <h2 className="text-[18px] font-semibold text-[#151716]">Instalar no iPhone</h2>
+              <div className="mt-2">
+                <PWAInstallButton variant="card" />
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="border-t border-[#E3E1DB] pt-4">
+          <div className={isIOSDevice() ? 'border-t border-[#E3E1DB] pt-4' : ''}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[15px] font-semibold text-[#151716]">Atualizações da app</h3>
               <span className="text-[12.5px] text-[#5F6360] tabular-nums">

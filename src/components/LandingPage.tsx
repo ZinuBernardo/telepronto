@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import { WHATSAPP_FEEDBACK_URL } from '../utils/copy';
+import { isIOSDevice } from '../utils/appVersion';
+import { IOSInstallModal } from './IOSInstallModal';
+
+interface LandingPageProps {
+  onOpenApp?: () => void;
+}
 
 const DEFAULT_GITHUB_REPO = 'ZinuBernardo/telepronto';
 const MIN_SHOW_DOWNLOADS = 0;
@@ -45,6 +51,12 @@ const INSTALL_STEPS = [
   'Se o Android pedir, permite instalar apps desta fonte e conclui. Depois podes desativar essa permissão.',
 ] as const;
 
+const INSTALL_STEPS_IOS = [
+  'Abre este site no Safari do teu iPhone ou iPad.',
+  'Toca no ícone Partilhar na barra inferior do Safari.',
+  'Escolhe "Adicionar ao Ecrã Principal" e confirma em "Adicionar".',
+] as const;
+
 const FAQ_ITEMS = [
   {
     q: 'O texto aparece no vídeo?',
@@ -56,11 +68,11 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Funciona no iPhone?',
-    a: 'Ainda não. Esta versão é só para Android.',
+    a: 'Sim. No iPhone usa o TelePronto pelo Safari e adiciona ao ecrã inicial para abrir como app.',
   },
   {
     q: 'Como atualizo a app?',
-    a: 'Volta a esta página, baixa a versão mais recente e instala por cima.',
+    a: 'No Android, a app avisa quando houver uma nova versão. No iPhone, atualiza automaticamente pelo Safari.',
   },
 ] as const;
 
@@ -91,7 +103,9 @@ function detectGitHubRepo(): string {
   return '';
 }
 
-export function LandingPage() {
+export function LandingPage({ onOpenApp }: LandingPageProps) {
+  const [isIOS] = useState<boolean>(() => isIOSDevice());
+  const [iosGuideOpen, setIosGuideOpen] = useState<boolean>(false);
   const [repo] = useState<string>(() => detectGitHubRepo());
   const [downloadUrl, setDownloadUrl] = useState<string>(
     () => `https://github.com/${DEFAULT_GITHUB_REPO}/releases/latest/download/telepronto.apk`,
@@ -100,6 +114,16 @@ export function LandingPage() {
   const [downloadCountText, setDownloadCountText] = useState<string | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState<boolean>(true);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
+
+  // Android visitors must install the APK rather than a browser PWA
+  useEffect(() => {
+    if (isIOS) return;
+    const preventWebInstall = (event: Event) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeinstallprompt', preventWebInstall);
+    return () => window.removeEventListener('beforeinstallprompt', preventWebInstall);
+  }, [isIOS]);
 
   useEffect(() => {
     const prefersReduced =
@@ -114,7 +138,7 @@ export function LandingPage() {
   }, [previewPlaying]);
 
   useEffect(() => {
-    if (!repo) return;
+    if (!repo || isIOS) return;
 
     const baseRepoUrl = `https://github.com/${repo}`;
     setDownloadUrl(`${baseRepoUrl}/releases/latest/download/telepronto.apk`);
@@ -158,7 +182,7 @@ export function LandingPage() {
       .catch(() => {
         // Silent fallback
       });
-  }, [repo]);
+  }, [isIOS, repo]);
 
   const formattedTime = `00:${String(elapsedSec).padStart(2, '0')}`;
 
@@ -198,12 +222,22 @@ export function LandingPage() {
           </a>
 
           <div className="flex shrink-0 items-center gap-4">
-            <a
-              href={downloadUrl}
-              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-4 text-[13px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
-            >
-              Baixar APK
-            </a>
+            {isIOS ? (
+              <button
+                type="button"
+                onClick={() => setIosGuideOpen(true)}
+                className="inline-flex h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-4 text-[13px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+              >
+                Instalar no iPhone
+              </button>
+            ) : (
+              <a
+                href={downloadUrl}
+                className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-4 text-[13px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+              >
+                Baixar APK
+              </a>
+            )}
           </div>
         </div>
       </header>
@@ -221,28 +255,54 @@ export function LandingPage() {
                 lente, tu lês com o olhar perto da câmara, e quem assiste não vê o roteiro.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-                <a
-                  href={downloadUrl}
-                  className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
-                >
-                  Baixar para Android
-                </a>
-                <a
-                  href="#instalar"
-                  className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#F1F1EE] px-6 text-[14.5px] font-semibold text-[#111110] transition-all duration-150 hover:bg-[#E7E6E2] active:scale-[0.98]"
-                >
-                  Como instalar
-                </a>
-              </div>
+              {isIOS ? (
+                <>
+                  <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+                    <button
+                      type="button"
+                      onClick={() => onOpenApp?.()}
+                      className="inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+                    >
+                      Abrir no iPhone
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIosGuideOpen(true)}
+                      className="inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#F1F1EE] px-6 text-[14.5px] font-semibold text-[#111110] transition-all duration-150 hover:bg-[#E7E6E2] active:scale-[0.98]"
+                    >
+                      Instalar no ecrã inicial
+                    </button>
+                  </div>
+                  <p className="mt-4 text-[13px] text-[#61605B]">
+                    Funciona no Safari · Sem precisar da App Store
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+                    <a
+                      href={downloadUrl}
+                      className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+                    >
+                      Baixar para Android
+                    </a>
+                    <a
+                      href="#instalar"
+                      className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#F1F1EE] px-6 text-[14.5px] font-semibold text-[#111110] transition-all duration-150 hover:bg-[#E7E6E2] active:scale-[0.98]"
+                    >
+                      Como instalar
+                    </a>
+                  </div>
 
-              <p className="mt-4 text-[13px] text-[#61605B] tabular-nums" aria-live="polite">
-                {versionMeta}
-              </p>
-              {downloadCountText && (
-                <p className="mt-1.5 text-[13.5px] font-semibold text-[#111110] tabular-nums" aria-live="polite">
-                  {downloadCountText}
-                </p>
+                  <p className="mt-4 text-[13px] text-[#61605B] tabular-nums" aria-live="polite">
+                    {versionMeta}
+                  </p>
+                  {downloadCountText && (
+                    <p className="mt-1.5 text-[13.5px] font-semibold text-[#111110] tabular-nums" aria-live="polite">
+                      {downloadCountText}
+                    </p>
+                  )}
+                </>
               )}
             </div>
 
@@ -379,10 +439,10 @@ export function LandingPage() {
           <div className="grid grid-cols-1 gap-14 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <h2 className="text-[28px] font-bold tracking-[-0.03em] text-[#111110]">
-                Como instalar no Android
+                {isIOS ? 'Como instalar no iPhone' : 'Como instalar no Android'}
               </h2>
               <ol className="mt-6 divide-y divide-[#EFEFED]">
-                {INSTALL_STEPS.map((step, idx) => (
+                {(isIOS ? INSTALL_STEPS_IOS : INSTALL_STEPS).map((step, idx) => (
                   <li key={step} className="flex gap-3.5 py-4 text-[14.5px] leading-[1.55]">
                     <span className="min-w-[18px] font-bold text-[#C4271B] tabular-nums">
                       {idx + 1}.
@@ -426,12 +486,31 @@ export function LandingPage() {
             Cola o texto, carrega no botão vermelho e fala.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={downloadUrl}
-              className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
-            >
-              Baixar para Android
-            </a>
+            {isIOS ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenApp?.()}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+                >
+                  Abrir no iPhone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIosGuideOpen(true)}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#F1F1EE] px-6 text-[14.5px] font-semibold text-[#111110] transition-all duration-150 hover:bg-[#E7E6E2] active:scale-[0.98]"
+                >
+                  Como instalar no iPhone
+                </button>
+              </>
+            ) : (
+              <a
+                href={downloadUrl}
+                className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#111110] px-6 text-[14.5px] font-semibold text-white transition-all duration-150 hover:bg-[#2B2B29] active:scale-[0.98]"
+              >
+                Baixar para Android
+              </a>
+            )}
           </div>
         </section>
       </main>
@@ -458,6 +537,14 @@ export function LandingPage() {
           </div>
         </div>
       </footer>
+
+      {isIOS && (
+        <IOSInstallModal
+          open={iosGuideOpen}
+          onClose={() => setIosGuideOpen(false)}
+          onOpenApp={onOpenApp}
+        />
+      )}
     </div>
   );
 }
