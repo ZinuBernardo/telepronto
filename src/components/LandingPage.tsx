@@ -6,7 +6,7 @@ interface LandingPageProps {
 }
 
 // Altere apenas esta linha para "utilizador/repositorio" (ex.: "joao/telepronto")
-const DEFAULT_GITHUB_REPO = '';
+const DEFAULT_GITHUB_REPO = 'ZinuBernardo/telepronto';
 const MIN_SHOW_DOWNLOADS = 50;
 
 function detectGitHubRepo(): string {
@@ -51,7 +51,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
     }
 
     const baseRepoUrl = `https://github.com/${repo}`;
-    setDownloadUrl(`${baseRepoUrl}/releases/latest`);
+    setDownloadUrl(`${baseRepoUrl}/releases/latest/download/telepronto.apk`);
 
     fetch(`https://api.github.com/repos/${repo}/releases/latest`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('no release'))))

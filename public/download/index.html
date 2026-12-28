@@ -134,7 +134,7 @@ footer{padding:32px 0;font-size:14px;color:var(--muted)}
 
 <script>
 // MUDA APENAS ESTA LINHA: "utilizador/repositorio"
-const DEFAULT_REPO = "UTILIZADOR/telepronto";
+const DEFAULT_REPO = "ZinuBernardo/telepronto";
 
 function resolveRepo() {
   const params = new URLSearchParams(window.location.search || "");
@@ -157,7 +157,7 @@ const note = t => all('.version').forEach(e => e.textContent = t);
 if (!REPO) {
   note("Download disponível em breve");
 } else {
-  all('.download').forEach(a => a.href = "https://github.com/" + REPO + "/releases/latest");
+  all('.download').forEach(a => a.href = "https://github.com/" + REPO + "/releases/latest/download/telepronto.apk");
   fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
     .then(r => r.ok ? r.json() : Promise.reject())
     .then(release => {
