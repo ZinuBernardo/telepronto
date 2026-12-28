@@ -49,7 +49,11 @@ jobs:
 
       - name: Configure Capacitor Android
         run: |
-          npm install --no-save @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest
+          # Install Capacitor AND sharp in a single npm call. A later `npm install --no-save`
+          # would prune the unsaved Capacitor packages from node_modules, breaking Gradle
+          # (`capacitor.settings.gradle` points to node_modules/@capacitor/android/capacitor).
+          npm install --no-save --no-package-lock --no-audit --no-fund \
+            @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest sharp
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "ao.telepronto.app",
@@ -65,7 +69,7 @@ jobs:
 
       - name: Apply TelePronto app launcher icons
         run: |
-          npm install --no-save sharp
+          # sharp is already installed in the "Configure Capacitor Android" step.
           node -e '
             const fs = require("fs");
             const path = require("path");
