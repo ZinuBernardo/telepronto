@@ -15,6 +15,11 @@ import type { Recording } from '../types/telepronto';
 import { STUDIO_PREVIEW_PORTRAIT_URL } from '../utils/copy';
 import { buildRecordingFilename } from '../utils/audioMixer';
 import { formatRelativeDate, formatShortDuration } from '../utils/teleprompter';
+import {
+  isNativeMediaExportAvailable,
+  saveBlobToGalleryNative,
+  shareBlobsNative,
+} from '../utils/nativeMedia';
 import { loadVideoBlob } from '../utils/storage';
 import { buildStoredZip } from '../utils/zip';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -136,6 +141,44 @@ export function GalleryScreen({
         return;
       }
 
+      // Inside the Android APK, blob downloads do not work in the WebView:
+      // save each video through the native MediaStore plugin into the gallery.
+      if (isNativeMediaExportAvailable()) {
+        let savedCount = 0;
+        for (const file of files) {
+          try {
+            const ok = await saveBlobToGalleryNative(
+              file,
+              file.name,
+              file.type || 'video/mp4',
+            );
+            if (ok) savedCount += 1;
+          } catch {
+            // Continue with the remaining files
+          }
+        }
+        if (savedCount === 0) {
+          setStatusMessage('Não foi possível exportar os vídeos selecionados.');
+          return;
+        }
+        const failed = files.length - savedCount;
+        const parts = [
+          savedCount === 1
+            ? '1 vídeo guardado na galeria (álbum TelePronto).'
+            : `${savedCount} vídeos guardados na galeria (álbum TelePronto).`,
+        ];
+        if (failed > 0) {
+          parts.push(
+            failed === 1
+              ? '1 vídeo não foi guardado.'
+              : `${failed} vídeos não foram guardados.`,
+          );
+        }
+        if (skipped > 0) parts.push(`${skipped} indisponíveis.`);
+        setStatusMessage(parts.join(' '));
+        return;
+      }
+
       if (files.length === 1) {
         const single = files[0];
         const url = URL.createObjectURL(single);
@@ -171,6 +214,29 @@ export function GalleryScreen({
       const { files, skipped } = await collectSelectedFiles();
       if (files.length === 0) {
         setStatusMessage('Os vídeos selecionados já não estão disponíveis neste dispositivo.');
+        return;
+      }
+
+      // Inside the Android APK, navigator.share is unavailable in the WebView:
+      // open the native Android share sheet with the selected videos instead.
+      if (isNativeMediaExportAvailable()) {
+        const shared = await shareBlobsNative(
+          files.map((file) => ({
+            blob: file,
+            fileName: file.name,
+            mimeType: file.type || 'video/mp4',
+          })),
+          `TelePronto (${files.length} ${files.length === 1 ? 'vídeo' : 'vídeos'})`,
+        );
+        if (!shared) {
+          setStatusMessage('Não foi possível partilhar os vídeos selecionados.');
+          return;
+        }
+        setStatusMessage(
+          skipped > 0
+            ? `${files.length} ${files.length === 1 ? 'vídeo partilhado' : 'vídeos partilhados'} (${skipped} indisponíveis).`
+            : `${files.length} ${files.length === 1 ? 'vídeo partilhado' : 'vídeos partilhados'}.`,
+        );
         return;
       }
 

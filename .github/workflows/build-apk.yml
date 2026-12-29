@@ -146,7 +146,7 @@ jobs:
             });
           '
 
-      - name: Add Android permissions and in-app APK updater
+      - name: Add Android permissions, native media export and in-app APK updater
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           node -e '
@@ -169,25 +169,42 @@ jobs:
                 );
               }
             }
+            // Saving to the gallery on Android 9 and older needs legacy storage write access
+            if (!xml.includes("android.permission.WRITE_EXTERNAL_STORAGE")) {
+              xml = xml.replace(
+                "</manifest>",
+                `    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n</manifest>`
+              );
+            }
             fs.writeFileSync(p, xml, "utf8");
           '
 
-          # Ensure FileProvider exposes the private updates cache folder (single overwritten APK)
+          # Ensure FileProvider exposes the private updates cache folder and the media export cache
           mkdir -p android/app/src/main/res/xml
           node -e '
             const fs = require("fs");
             const p = "android/app/src/main/res/xml/file_paths.xml";
-            const entry = `    <cache-path name="apk_updates" path="updates/" />`;
+            const entries = [
+              { name: "apk_updates", line: `    <cache-path name="apk_updates" path="updates/" />` },
+              { name: "tp_media_exports", line: `    <cache-path name="tp_media_exports" path="exports/" />` }
+            ];
             if (fs.existsSync(p)) {
               let xml = fs.readFileSync(p, "utf8");
-              if (!xml.includes("apk_updates")) {
-                xml = xml.replace("</paths>", `${entry}\n</paths>`);
+              let changed = false;
+              for (const entry of entries) {
+                if (!xml.includes(entry.name)) {
+                  xml = xml.replace("</paths>", `${entry.line}\n</paths>`);
+                  changed = true;
+                }
+              }
+              if (changed) {
                 fs.writeFileSync(p, xml, "utf8");
               }
             } else {
+              const lines = entries.map((entry) => entry.line).join("\n");
               fs.writeFileSync(
                 p,
-                `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n${entry}\n</paths>\n`,
+                `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n${lines}\n</paths>\n`,
                 "utf8"
               );
             }
@@ -387,6 +404,292 @@ jobs:
           }
           EOF
 
+          cat << 'EOF' > android/app/src/main/java/ao/telepronto/app/MediaExportPlugin.java
+          package ao.telepronto.app;
+
+          import android.Manifest;
+          import android.content.ContentResolver;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.media.MediaScannerConnection;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.JSArray;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.OutputStream;
+          import java.util.ArrayList;
+          import org.json.JSONObject;
+
+          @CapacitorPlugin(
+              name = "TeleProntoMedia",
+              permissions = {
+                  @Permission(
+                      alias = "storage",
+                      strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }
+                  )
+              }
+          )
+          public class MediaExportPlugin extends Plugin {
+              private static final String EXPORTS_DIR = "exports";
+              private static final String ALBUM_NAME = "TelePronto";
+
+              private File getExportsDir() {
+                  File dir = new File(getContext().getCacheDir(), EXPORTS_DIR);
+                  if (!dir.exists()) {
+                      dir.mkdirs();
+                  }
+                  return dir;
+              }
+
+              private File getPartFile(String token) {
+                  String safe = token == null ? "" : token.replaceAll("[^a-zA-Z0-9_-]", "_");
+                  return new File(getExportsDir(), "part_" + safe + ".part");
+              }
+
+              private String safeFileName(String raw, String mimeType) {
+                  String name = raw == null ? "" : new File(raw).getName();
+                  name = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                  if (name.isEmpty()) {
+                      name = "telepronto-video";
+                  }
+                  if (!name.contains(".")) {
+                      boolean mp4 = mimeType != null && mimeType.toLowerCase().contains("mp4");
+                      name = name + (mp4 ? ".mp4" : ".webm");
+                  }
+                  return name;
+              }
+
+              private void copyFile(File source, OutputStream out) throws Exception {
+                  try (InputStream in = new FileInputStream(source)) {
+                      byte[] buffer = new byte[65536];
+                      int count;
+                      while ((count = in.read(buffer)) != -1) {
+                          out.write(buffer, 0, count);
+                      }
+                      out.flush();
+                  }
+              }
+
+              private void deletePart(File part) {
+                  try {
+                      if (part != null && part.exists()) {
+                          part.delete();
+                      }
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              @PluginMethod
+              public void writeChunk(PluginCall call) {
+                  String token = call.getString("token");
+                  String data = call.getString("data");
+                  boolean append = Boolean.TRUE.equals(call.getBoolean("append"));
+                  if (token == null || token.isEmpty() || data == null) {
+                      call.reject("Missing chunk parameters");
+                      return;
+                  }
+                  try {
+                      byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                      File part = getPartFile(token);
+                      try (FileOutputStream out = new FileOutputStream(part, append)) {
+                          out.write(bytes);
+                      }
+                      JSObject res = new JSObject();
+                      res.put("bytes", bytes.length);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("Could not write video data", e);
+                  }
+              }
+
+              @PluginMethod
+              public void saveToGallery(PluginCall call) {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                      && getPermissionState("storage") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("storage", call, "storagePermissionCallback");
+                      return;
+                  }
+                  performSaveToGallery(call);
+              }
+
+              @PermissionCallback
+              private void storagePermissionCallback(PluginCall call) {
+                  if (getPermissionState("storage") == PermissionState.GRANTED) {
+                      performSaveToGallery(call);
+                  } else {
+                      call.reject("Storage permission denied");
+                  }
+              }
+
+              private void performSaveToGallery(PluginCall call) {
+                  String token = call.getString("token");
+                  File part = getPartFile(token);
+                  if (token == null || token.isEmpty() || !part.exists() || part.length() == 0) {
+                      call.reject("No video data to save");
+                      return;
+                  }
+                  String mimeType = call.getString("mimeType");
+                  if (mimeType == null || mimeType.isEmpty()) {
+                      mimeType = "video/mp4";
+                  }
+                  String fileName = safeFileName(call.getString("fileName"), mimeType);
+                  try {
+                      Uri uri;
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.Video.Media.DISPLAY_NAME, fileName);
+                          values.put(MediaStore.Video.Media.MIME_TYPE, mimeType);
+                          values.put(
+                              MediaStore.Video.Media.RELATIVE_PATH,
+                              Environment.DIRECTORY_MOVIES + "/" + ALBUM_NAME
+                          );
+                          values.put(MediaStore.Video.Media.IS_PENDING, 1);
+                          uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                          if (uri == null) {
+                              throw new IllegalStateException("MediaStore insert returned null");
+                          }
+                          try (OutputStream out = resolver.openOutputStream(uri)) {
+                              if (out == null) {
+                                  throw new IllegalStateException("Cannot open MediaStore output stream");
+                              }
+                              copyFile(part, out);
+                          }
+                          ContentValues done = new ContentValues();
+                          done.put(MediaStore.Video.Media.IS_PENDING, 0);
+                          resolver.update(uri, done, null, null);
+                      } else {
+                          File moviesDir = new File(
+                              Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                              ALBUM_NAME
+                          );
+                          if (!moviesDir.exists()) {
+                              moviesDir.mkdirs();
+                          }
+                          File dest = new File(moviesDir, fileName);
+                          try (OutputStream out = new FileOutputStream(dest)) {
+                              copyFile(part, out);
+                          }
+                          MediaScannerConnection.scanFile(
+                              getContext(),
+                              new String[] { dest.getAbsolutePath() },
+                              new String[] { mimeType },
+                              null
+                          );
+                          uri = Uri.fromFile(dest);
+                      }
+                      deletePart(part);
+                      JSObject res = new JSObject();
+                      res.put("saved", true);
+                      res.put("uri", uri.toString());
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("Could not save video to gallery: " + e.getMessage(), e);
+                  }
+              }
+
+              @PluginMethod
+              public void shareFiles(PluginCall call) {
+                  JSArray files = call.getArray("files");
+                  if (files == null || files.length() == 0) {
+                      call.reject("No files to share");
+                      return;
+                  }
+                  String title = call.getString("title");
+                  if (title == null || title.isEmpty()) {
+                      title = "TelePronto";
+                  }
+                  try {
+                      File sharedDir = new File(getExportsDir(), "shared");
+                      if (!sharedDir.exists()) {
+                          sharedDir.mkdirs();
+                      }
+                      File[] oldFiles = sharedDir.listFiles();
+                      if (oldFiles != null) {
+                          for (File old : oldFiles) {
+                              old.delete();
+                          }
+                      }
+
+                      ArrayList<Uri> uris = new ArrayList<>();
+                      String shareMime = null;
+                      boolean mixedMime = false;
+
+                      for (int i = 0; i < files.length(); i++) {
+                          JSONObject item = files.getJSONObject(i);
+                          String token = item.optString("token", "");
+                          String mimeType = item.optString("mimeType", "video/mp4");
+                          if (mimeType.isEmpty()) {
+                              mimeType = "video/mp4";
+                          }
+                          String fileName = safeFileName(item.optString("fileName", ""), mimeType);
+                          File part = getPartFile(token);
+                          if (token.isEmpty() || !part.exists() || part.length() == 0) {
+                              throw new IllegalStateException("Missing video data for " + fileName);
+                          }
+                          File dest = new File(sharedDir, fileName);
+                          try (OutputStream out = new FileOutputStream(dest)) {
+                              copyFile(part, out);
+                          }
+                          deletePart(part);
+                          Uri uri = FileProvider.getUriForFile(
+                              getContext(),
+                              getContext().getPackageName() + ".fileprovider",
+                              dest
+                          );
+                          uris.add(uri);
+                          if (shareMime == null) {
+                              shareMime = mimeType;
+                          } else if (!shareMime.equals(mimeType)) {
+                              mixedMime = true;
+                          }
+                      }
+
+                      Intent intent;
+                      if (uris.size() == 1) {
+                          intent = new Intent(Intent.ACTION_SEND);
+                          intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                          intent.setType(shareMime != null ? shareMime : "video/*");
+                      } else {
+                          intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                          intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                          intent.setType(
+                              mixedMime ? "*/*" : (shareMime != null ? shareMime : "video/*")
+                          );
+                      }
+                      intent.putExtra(Intent.EXTRA_SUBJECT, title);
+                      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                      Intent chooser = Intent.createChooser(intent, title);
+                      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      getContext().startActivity(chooser);
+
+                      JSObject res = new JSObject();
+                      res.put("shared", true);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("Could not share video: " + e.getMessage(), e);
+                  }
+              }
+          }
+          EOF
+
           cat << 'EOF' > android/app/src/main/java/ao/telepronto/app/MainActivity.java
           package ao.telepronto.app;
 
@@ -397,6 +700,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(AppUpdaterPlugin.class);
+                  registerPlugin(MediaExportPlugin.class);
                   super.onCreate(savedInstanceState);
               }
           }

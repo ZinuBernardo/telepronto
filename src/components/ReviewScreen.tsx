@@ -3,6 +3,11 @@ import { ArrowLeft } from 'lucide-react';
 import type { Recording } from '../types/telepronto';
 import { buildRecordingFilename } from '../utils/audioMixer';
 import { PT_COPY, STUDIO_PREVIEW_PORTRAIT_URL } from '../utils/copy';
+import {
+  isNativeMediaExportAvailable,
+  saveBlobToGalleryNative,
+  shareBlobsNative,
+} from '../utils/nativeMedia';
 import { AudioMixPanel } from './AudioMixPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -32,6 +37,7 @@ export function ReviewScreen({
   onMixedVideo,
 }: ReviewScreenProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [busyAction, setBusyAction] = useState<'save' | 'share' | null>(null);
   const [feedback, setFeedback] = useState<string | null>(
     savedFromBackground ? PT_COPY.recorder.backgroundSaved : null,
   );
@@ -49,11 +55,33 @@ export function ReviewScreen({
     link.remove();
   };
 
-  const handleSave = () => {
-    if (!hasPlayableBlob) {
+  const handleSave = async () => {
+    if (!hasPlayableBlob || !blob) {
       setFeedback(PT_COPY.review.missingVideoBody);
       return;
     }
+    if (busyAction) return;
+    setFeedback(null);
+
+    // Inside the Android APK, blob downloads do not work in the WebView:
+    // save through the native MediaStore plugin into the gallery instead.
+    if (isNativeMediaExportAvailable()) {
+      setBusyAction('save');
+      try {
+        const saved = await saveBlobToGalleryNative(
+          blob,
+          fileName,
+          recording.mimeType || blob.type || 'video/mp4',
+        );
+        setFeedback(saved ? PT_COPY.review.savedToGallery : PT_COPY.review.saveError);
+      } catch {
+        setFeedback(PT_COPY.review.saveError);
+      } finally {
+        setBusyAction(null);
+      }
+      return;
+    }
+
     triggerDownload();
     setFeedback(PT_COPY.review.savedSuccess);
   };
@@ -63,10 +91,30 @@ export function ReviewScreen({
       setFeedback(PT_COPY.review.missingVideoBody);
       return;
     }
+    if (busyAction) return;
+    setFeedback(null);
+    const mimeType = recording.mimeType || blob.type || 'video/webm';
+
+    // Inside the Android APK, navigator.share is unavailable in the WebView:
+    // open the native Android share sheet with the video file instead.
+    if (isNativeMediaExportAvailable()) {
+      setBusyAction('share');
+      try {
+        const shared = await shareBlobsNative(
+          [{ blob, fileName, mimeType }],
+          recording.scriptTitle || 'TelePronto',
+        );
+        if (!shared) setFeedback(PT_COPY.review.shareError);
+      } catch {
+        setFeedback(PT_COPY.review.shareError);
+      } finally {
+        setBusyAction(null);
+      }
+      return;
+    }
+
     try {
-      const file = new File([blob], fileName, {
-        type: recording.mimeType || blob.type || 'video/webm',
-      });
+      const file = new File([blob], fileName, { type: mimeType });
       if (
         typeof navigator !== 'undefined' &&
         typeof navigator.canShare === 'function' &&
@@ -158,10 +206,10 @@ export function ReviewScreen({
           <button
             type="button"
             onClick={handleSave}
-            disabled={!hasPlayableBlob}
+            disabled={!hasPlayableBlob || busyAction !== null}
             className="flex h-14 w-full items-center justify-center rounded-[14px] bg-white px-6 text-[16px] font-semibold text-[#151716] transition-colors hover:bg-[#ECEAE4] cursor-pointer disabled:opacity-45"
           >
-            {PT_COPY.review.save}
+            {busyAction === 'save' ? PT_COPY.review.saving : PT_COPY.review.save}
           </button>
 
           {/* Secondary side-by-side outlined buttons: 48px, 14px radius */}
@@ -169,7 +217,8 @@ export function ReviewScreen({
             <button
               type="button"
               onClick={onRecordAgain}
-              className="flex h-12 items-center justify-center rounded-[14px] border border-white/25 bg-transparent px-4 text-[15px] font-medium text-white transition-colors hover:bg-white/10 cursor-pointer"
+              disabled={busyAction !== null}
+              className="flex h-12 items-center justify-center rounded-[14px] border border-white/25 bg-transparent px-4 text-[15px] font-medium text-white transition-colors hover:bg-white/10 cursor-pointer disabled:opacity-45"
             >
               {PT_COPY.review.recordAgain}
             </button>
@@ -177,10 +226,10 @@ export function ReviewScreen({
             <button
               type="button"
               onClick={handleShare}
-              disabled={!hasPlayableBlob}
+              disabled={!hasPlayableBlob || busyAction !== null}
               className="flex h-12 items-center justify-center rounded-[14px] border border-white/25 bg-transparent px-4 text-[15px] font-medium text-white transition-colors hover:bg-white/10 cursor-pointer disabled:opacity-45"
             >
-              {PT_COPY.review.share}
+              {busyAction === 'share' ? PT_COPY.review.preparing : PT_COPY.review.share}
             </button>
           </div>
 
